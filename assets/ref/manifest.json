@@ -1,0 +1,71 @@
+{
+  "character_style": {
+    "aesthetic": "Mature Japanese visual novel (early 2010s style, slender V-line face, almond cool eyes, 7-7.5 head proportion)",
+    "anti_constraints": [
+      "No chibi or childlike round face proportions",
+      "No procedural code-drawn faces or basic 3D primitives",
+      "Preserve original sharp visual novel linework and eyes"
+    ],
+    "palette": {
+      "hair_base": "#0B1021",
+      "hair_highlight": "#22407A",
+      "eye_dark": "#15234A",
+      "eye_cyan_accent": "#4FD0E8",
+      "rim_light_vfx": "#7A8CFF"
+    }
+  },
+  "files": [
+    {
+      "filename": "sprite_shirt_front.png",
+      "relative_path": "assets/ref/sprite_shirt_front.png",
+      "role": "primary_base",
+      "resolution": {
+        "width": 250,
+        "height": 398
+      },
+      "upscale_required": true,
+      "target_min_height": 2048,
+      "purpose": "Primary front-facing neutral standing sprite for 2.5D layer slicing (white shirt, red belt, arms down, cleanest silhouette).",
+      "recommended_action": "Upscale to >=2048px height using anime super-resolution (e.g. Real-ESRGAN Anime 4x) and remove white background with clean alpha matting before slicing layers."
+    },
+    {
+      "filename": "sprite_blazer_front.png",
+      "relative_path": "assets/ref/sprite_blazer_front.png",
+      "role": "secondary_front_outfit",
+      "resolution": {
+        "width": 256,
+        "height": 300
+      },
+      "upscale_required": true,
+      "target_min_height": null,
+      "purpose": "Front-facing uniform blazer sprite (black blazer, blue striped tie) for consistent hair/eye palette, calm expression reference, and optional outfit 2.",
+      "recommended_action": "Use for color/face consistency check and optional blazer outfit swap."
+    },
+    {
+      "filename": "ref_blazer_dynamic.png",
+      "relative_path": "assets/ref/ref_blazer_dynamic.png",
+      "role": "hair_physics_and_smile_ref",
+      "resolution": {
+        "width": 381,
+        "height": 524
+      },
+      "upscale_required": true,
+      "target_min_height": null,
+      "purpose": "Dynamic illustration reference showing long dark-navy hair flow/physics, glossy highlights, and gentle smiling expression.",
+      "recommended_action": "Use as reference for Verlet/Spring hair physics motion and happy/smile expression morphs."
+    },
+    {
+      "filename": "ref_dress_piano.png",
+      "relative_path": "assets/ref/ref_dress_piano.png",
+      "role": "lighting_vfx_and_alt_outfit_ref",
+      "resolution": {
+        "width": 1277,
+        "height": 713
+      },
+      "upscale_required": true,
+      "target_min_height": null,
+      "purpose": "High-resolution scene reference for signature midnight blue-violet rim lighting, floating light particles, and white off-shoulder concert dress outfit.",
+      "recommended_action": "Use as lighting/VFX reference for PixiJS/WebGL post-processing and optional future dress outfit."
+    }
+  ]
+}

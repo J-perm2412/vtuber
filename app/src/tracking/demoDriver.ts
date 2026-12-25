@@ -1,6 +1,9 @@
-import { clamp } from './headRotation';
+import { trackingFrameToRig25DPose } from './blendshapeMapper';
+import { clamp, computeIdleBreathing } from './headRotation';
 import {
   createNeutralExpressionWeights,
+  type ExpressionPreset,
+  type Rig25DPose,
   type TrackingFrame,
 } from './types';
 
@@ -25,9 +28,9 @@ export interface DemoDriverOptions {
 /**
  * Simulation / Demo Driver Mode (No Webcam).
  * Produces deterministic, organic head movement, eye saccades, natural blinking
- * (including occasional double-blinks), and vowel-rich talking lip-sync waves
- * so the entire 3D + VRM + SpringBone + VFX + OBS pipeline can be previewed and verified
- * without any camera or microphone hardware.
+ * (including occasional double-blinks), smooth breathing, and vowel-rich talking lip-sync
+ * waves so the 2.5D PixiJS Rig + Hair Physics + VFX + OBS pipeline can be previewed
+ * smoothly without any camera or microphone hardware.
  */
 export class DemoTrackingDriver {
   private talkingEnabled = true;
@@ -49,20 +52,20 @@ export class DemoTrackingDriver {
 
     // 1. Multi-frequency graceful head sway (calm, composed mature VN poise)
     const yaw =
-      0.16 * Math.sin(t * 0.43 + 0.2) +
-      0.075 * Math.sin(t * 0.91 + 1.4) +
+      0.19 * Math.sin(t * 0.43 + 0.2) +
+      0.08 * Math.sin(t * 0.91 + 1.4) +
       0.03 * Math.cos(t * 1.57);
 
     const pitch =
-      0.045 * Math.sin(t * 0.58 + 0.7) +
+      0.055 * Math.sin(t * 0.58 + 0.7) +
       0.025 * Math.cos(t * 1.13 + 0.3) -
-      0.02; // slight graceful chin tilt
+      0.018;
 
     const roll =
       0.075 * Math.sin(t * 0.37 + 2.1) +
-      0.035 * Math.sin(t * 0.83 + 0.5);
+      0.032 * Math.sin(t * 0.83 + 0.5);
 
-    // 2. Organic blinking with occasional double-blinks (~3.8s average cycle)
+    // 2. Organic blinking with occasional double-blinks (~3.85s average cycle)
     const blinkCycleSec = 3.85;
     const cycleIndex = Math.floor(t / blinkCycleSec);
     const cycleOffset = t - cycleIndex * blinkCycleSec;
@@ -98,12 +101,22 @@ export class DemoTrackingDriver {
     const nextY = (deterministicHash((saccadeIndex + 1) * 5 + 2) - 0.48) * 0.45;
 
     // Gentle gaze convergence counteracting head yaw slightly so she keeps eye contact
-    const gazeX =
-      clamp(prevX + (nextX - prevX) * transition - yaw * 0.45, -0.75, 0.75);
-    const gazeY =
-      clamp(prevY + (nextY - prevY) * transition - pitch * 0.35, -0.5, 0.5);
+    const gazeX = clamp(
+      prevX + (nextX - prevX) * transition - yaw * 0.45,
+      -0.75,
+      0.75,
+    );
+    const gazeY = clamp(
+      prevY + (nextY - prevY) * transition - pitch * 0.35,
+      -0.5,
+      0.5,
+    );
 
-    // 4. Conversational vowel lip-sync waves with realistic phrase pauses
+    // 4. Breathing cycle in [0, 1]
+    const breathPose = computeIdleBreathing(t);
+    const breathing = clamp(breathPose.shoulderLift / 0.0045, 0, 1);
+
+    // 5. Conversational vowel lip-sync waves with realistic phrase pauses
     const expressions = createNeutralExpressionWeights();
     expressions.blinkLeft = blinkAmount;
     expressions.blinkRight = blinkAmount;
@@ -112,18 +125,15 @@ export class DemoTrackingDriver {
     expressions.lookUp = Math.max(0, gazeY);
     expressions.lookDown = Math.max(0, -gazeY);
 
-    // Subtle baseline calm warmth/melancholy signature
     expressions.relaxed = 0.12 + 0.06 * Math.sin(t * 0.31);
     expressions.blush = 0.12;
 
     if (this.talkingEnabled) {
-      // Speaking phrase gate: speaks for ~3.4s, pauses calmly for ~2.1s
       const phraseCycle = t % 5.5;
       const phraseEnvelope =
         smoothstep(0.15, 0.5, phraseCycle) *
         (1 - smoothstep(3.25, 3.7, phraseCycle));
 
-      // Multi-syllable cadence modulation
       const syllableGate =
         Math.max(
           0,
@@ -132,7 +142,6 @@ export class DemoTrackingDriver {
             0.2 * Math.sin(t * 13.2),
         ) * phraseEnvelope;
 
-      // Rotating vowel dominance so mouth articulates aa / ih / ou / ee / oh smoothly
       const vowelPhase = (t * 2.35) % 5;
       const vowelWeight = (center: number): number => {
         const dist = Math.min(
@@ -149,7 +158,6 @@ export class DemoTrackingDriver {
       expressions.ee = clamp(speechAmp * 0.58 * vowelWeight(3), 0, 0.62);
       expressions.oh = clamp(speechAmp * 0.72 * vowelWeight(4), 0, 0.74);
 
-      // Subtle speaking head emphasis
       const talkNod = speechAmp * 0.03 * Math.sin(t * 3.1);
       return {
         timestampSec: t,
@@ -159,6 +167,8 @@ export class DemoTrackingDriver {
           roll,
         },
         expressions,
+        browLift: 0.06 * Math.sin(t * 0.72) + speechAmp * 0.08,
+        breathing,
         hasSignal: true,
       };
     }
@@ -167,7 +177,24 @@ export class DemoTrackingDriver {
       timestampSec: t,
       headRotation: { pitch, yaw, roll },
       expressions,
+      browLift: 0.04 * Math.sin(t * 0.52),
+      breathing,
       hasSignal: true,
     };
+  }
+
+  /**
+   * Samples directly into a canonical 2.5D Rig25DPose for PixiJS Rig25DStage.
+   */
+  sampleRig25DPose(
+    elapsedSec: number,
+    expression: ExpressionPreset = 'calm',
+  ): Rig25DPose {
+    const frame = this.sample(elapsedSec);
+    return trackingFrameToRig25DPose(frame, {
+      overrideExpression: expression,
+      breathing: frame.breathing,
+      browLift: frame.browLift,
+    });
   }
 }

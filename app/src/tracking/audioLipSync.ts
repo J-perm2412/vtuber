@@ -1,6 +1,9 @@
-import { clamp } from './headRotation';
+import { trackingFrameToRig25DPose } from './blendshapeMapper';
+import { clamp, computeIdleBreathing } from './headRotation';
 import {
   createNeutralExpressionWeights,
+  type ExpressionPreset,
+  type Rig25DPose,
   type TrackingFrame,
 } from './types';
 
@@ -13,7 +16,7 @@ export interface AudioLipSyncCallbacks {
 /**
  * Web Audio API microphone lip-sync driver (AudioContext + AnalyserNode).
  * Computes RMS energy and low / mid / high vocal formant band ratios to drive
- * smooth VRM vowel blendshapes (aa / ih / ou / ee / oh) along with organic
+ * smooth 2.5D vowel shapes (a / i / u / e / o) along with organic
  * breathing/blink cues when webcam tracking is turned off.
  */
 export class AudioLipSyncDriver {
@@ -170,9 +173,9 @@ export class AudioLipSyncDriver {
       };
 
       // Approximate human vocal formant bands
-      lowEnergy = averageBand(180, 650); // F1 low / 'ou', 'oh'
-      midEnergy = averageBand(650, 1800); // F1-F2 mid / 'aa', 'oh'
-      highEnergy = averageBand(1800, 4200); // F2-F3 high / 'ih', 'ee'
+      lowEnergy = averageBand(180, 650); // F1 low / 'u', 'o'
+      midEnergy = averageBand(650, 1800); // F1-F2 mid / 'a', 'o'
+      highEnergy = averageBand(1800, 4200); // F2-F3 high / 'i', 'e'
     }
 
     // Noise gate + smooth envelope
@@ -193,6 +196,9 @@ export class AudioLipSyncDriver {
       expressions.ih = clamp(this.smoothedVolume * (highRatio * 0.6 + midRatio * 0.3), 0, 0.65);
     }
 
+    const breathPose = computeIdleBreathing(t);
+    const breathing = clamp(breathPose.shoulderLift / 0.0045, 0, 1);
+
     const headRotation = {
       pitch: 0.02 * Math.sin(t * 0.55) + this.smoothedVolume * 0.045,
       yaw: 0.08 * Math.sin(t * 0.38),
@@ -203,7 +209,24 @@ export class AudioLipSyncDriver {
       timestampSec: t,
       headRotation,
       expressions,
+      browLift: this.smoothedVolume * 0.12,
+      breathing,
       hasSignal: this.status === 'running',
+    };
+  }
+
+  sampleRig25DPose(
+    elapsedSec: number,
+    expression: ExpressionPreset = 'calm',
+  ): { pose: Rig25DPose; hasSignal: boolean } {
+    const frame = this.sample(elapsedSec);
+    return {
+      pose: trackingFrameToRig25DPose(frame, {
+        overrideExpression: expression,
+        breathing: frame.breathing,
+        browLift: frame.browLift,
+      }),
+      hasSignal: frame.hasSignal,
     };
   }
 

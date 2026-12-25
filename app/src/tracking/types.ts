@@ -1,7 +1,30 @@
-export type TrackingMode = 'demo' | 'webcam' | 'audio';
+import {
+  QA_POSE_PRESETS,
+  createDefaultRig25DPose,
+  type BackgroundMode25D,
+  type ExpressionPreset,
+  type QaPoseName,
+  type Rig25DPose,
+  type Rig25DVisualOptions,
+  type VowelShape,
+} from '../rig25d/types';
 
-export type BackgroundMode = 'piano' | 'transparent' | 'chroma';
+export type {
+  ExpressionPreset,
+  QaPoseName as NamedPosePreset,
+  Rig25DPose,
+  Rig25DVisualOptions,
+  VowelShape,
+};
 
+export type TrackingMode = 'demo' | 'pose' | 'webcam' | 'audio';
+
+export type BackgroundMode = BackgroundMode25D;
+
+/**
+ * Legacy VRM emotion preset IDs kept for backwards compatibility with
+ * VRM blendshape mapping utilities and unit tests.
+ */
 export type EmotionPresetId =
   | 'neutral'
   | 'gentleSmile'
@@ -59,8 +82,12 @@ export interface TrackingFrame {
   timestampSec: number;
   /** Raw or smoothed head rotation in radians */
   headRotation: HeadRotation;
-  /** Normalized VRM 1.0 expression weights (0..1) */
+  /** Normalized expression weights (0..1) */
   expressions: VrmExpressionWeights;
+  /** Optional eyebrow lift cue in [-1, 1] */
+  browLift?: number;
+  /** Optional breathing phase weight in [0, 1] */
+  breathing?: number;
   /** Whether a real face or audio input is currently detected */
   hasSignal: boolean;
 }
@@ -103,4 +130,14 @@ export function createNeutralExpressionWeights(): VrmExpressionWeights {
     angry: 0,
     blush: 0,
   };
+}
+
+export function createNeutralRig25DPose(): Rig25DPose {
+  return createDefaultRig25DPose();
+}
+
+export const NAMED_POSE_PRESETS: Record<QaPoseName, Rig25DPose> = QA_POSE_PRESETS;
+
+export function isNamedPosePreset(value: string): value is QaPoseName {
+  return Object.prototype.hasOwnProperty.call(QA_POSE_PRESETS, value);
 }

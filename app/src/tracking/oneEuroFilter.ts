@@ -196,3 +196,57 @@ export class OneEuroFilterMap<K extends string = string> {
     this.filters.clear();
   }
 }
+
+type PoseChannel =
+  | 'yaw'
+  | 'pitch'
+  | 'roll'
+  | 'blinkLeft'
+  | 'blinkRight'
+  | 'eyeX'
+  | 'eyeY'
+  | 'mouthOpen'
+  | 'browLift'
+  | 'breathing';
+
+/**
+ * Convenience wrapper applying One-Euro velocity-adaptive smoothing to all
+ * continuous numeric channels of a `Rig25DPose` while preserving discrete vowel & expression state.
+ */
+export class Rig25DPoseFilter {
+  private readonly channels: OneEuroFilterMap<PoseChannel>;
+
+  constructor(params: Partial<OneEuroFilterParams> = {}) {
+    this.channels = new OneEuroFilterMap<PoseChannel>(params);
+  }
+
+  setParams(params: Partial<OneEuroFilterParams>): void {
+    this.channels.setParams(params);
+  }
+
+  getParams(): OneEuroFilterParams {
+    return this.channels.getParams();
+  }
+
+  filter(pose: import('./types').Rig25DPose, timestampSec: number): import('./types').Rig25DPose {
+    return {
+      yaw: this.channels.filter('yaw', pose.yaw, timestampSec),
+      pitch: this.channels.filter('pitch', pose.pitch, timestampSec),
+      roll: this.channels.filter('roll', pose.roll, timestampSec),
+      blinkLeft: Math.min(1, Math.max(0, this.channels.filter('blinkLeft', pose.blinkLeft, timestampSec))),
+      blinkRight: Math.min(1, Math.max(0, this.channels.filter('blinkRight', pose.blinkRight, timestampSec))),
+      eyeX: Math.min(1, Math.max(-1, this.channels.filter('eyeX', pose.eyeX, timestampSec))),
+      eyeY: Math.min(1, Math.max(-1, this.channels.filter('eyeY', pose.eyeY, timestampSec))),
+      mouthOpen: Math.min(1, Math.max(0, this.channels.filter('mouthOpen', pose.mouthOpen, timestampSec))),
+      vowel: pose.vowel,
+      expression: pose.expression,
+      browLift: Math.min(1, Math.max(-1, this.channels.filter('browLift', pose.browLift ?? 0, timestampSec))),
+      breathing: Math.min(1, Math.max(0, this.channels.filter('breathing', pose.breathing ?? 0, timestampSec))),
+    };
+  }
+
+  reset(): void {
+    this.channels.reset();
+  }
+}
+

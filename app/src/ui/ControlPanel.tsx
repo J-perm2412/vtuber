@@ -3,37 +3,64 @@ import {
   Camera,
   Check,
   Copy,
+  Layers,
   Mic,
   Plus,
   RotateCcw,
+  Sliders,
   Smile,
   Sparkles,
-  SunMedium,
   Trash2,
   Video,
   Waves,
 } from 'lucide-react';
+import type { Live2DModelDescriptor } from '../adapters/live2dAdapter';
 import type {
   BackgroundMode,
-  EmotionPresetId,
+  ExpressionPreset,
+  NamedPosePreset,
+  OneEuroFilterParams,
+  Rig25DPose,
   TrackingMode,
+  VowelShape,
 } from '../tracking/types';
-import type { StudioRuntimeState, StudioTelemetry } from '../vfx/vnSceneManager';
+import { Live2DStatusCard } from './Live2DStatusCard';
 import {
   BUILTIN_CAMERA_PRESETS,
-  EMOTION_OPTIONS,
+  EXPRESSION_OPTIONS,
+  QA_POSE_OPTIONS,
+  VOWEL_OPTIONS,
+  type CameraFraming,
   type CameraPresetItem,
 } from './presets';
+import type { StudioTelemetry } from './TopBar';
 
 export type ControlTab = 'tracking' | 'expressions' | 'lighting' | 'camera';
 
+export interface StudioControlsState {
+  trackingMode: TrackingMode;
+  demoTalking: boolean;
+  physicsEnabled: boolean;
+  filterParams: OneEuroFilterParams;
+  expression: ExpressionPreset;
+  backgroundMode: BackgroundMode;
+  rimIntensity: number;
+  particlesEnabled: boolean;
+  camera: CameraFraming;
+}
+
 interface ControlPanelProps {
-  state: StudioRuntimeState;
+  state: StudioControlsState;
+  manualPose: Rig25DPose;
+  livePose: Rig25DPose;
   telemetry: StudioTelemetry;
   statusMessage: { level: 'info' | 'warning' | 'error'; text: string } | null;
+  live2dDescriptor: Live2DModelDescriptor | null;
   activeTab: ControlTab;
   onChangeTab: (tab: ControlTab) => void;
-  onUpdateState: (partial: Partial<StudioRuntimeState>) => void;
+  onUpdateState: (partial: Partial<StudioControlsState>) => void;
+  onUpdateManualPose: (partial: Partial<Rig25DPose>) => void;
+  onApplyNamedPose: (preset: NamedPosePreset) => void;
   showAlphaGrid: boolean;
   onToggleAlphaGrid: (show: boolean) => void;
   customPresets: CameraPresetItem[];
@@ -44,7 +71,7 @@ interface ControlPanelProps {
   onResetCamera: () => void;
   onCopyObsUrl: () => void;
   obsCopied: boolean;
-  onUseBuiltInDemo: () => void;
+  onRestoreBuiltInRig: () => void;
 }
 
 const TABS: Array<{ id: ControlTab; label: string }> = [
@@ -56,7 +83,7 @@ const TABS: Array<{ id: ControlTab; label: string }> = [
 
 function SectionLabel({ children }: { children: React.ReactNode }) {
   return (
-    <div className="mb-2 text-[10px] font-medium uppercase tracking-[0.14em] text-[#8392ab]">
+    <div className="mb-2 text-[10px] font-medium uppercase tracking-[0.14em] text-[#8396b8]">
       {children}
     </div>
   );
@@ -84,7 +111,7 @@ function ToggleRow({
         >
           {label}
         </label>
-        {hint && <p className="text-[11px] text-[#7c8ba3]">{hint}</p>}
+        {hint && <p className="text-[11px] text-[#7e90ae]">{hint}</p>}
       </div>
       <button
         id={id}
@@ -94,14 +121,14 @@ function ToggleRow({
         onClick={() => onChange(!checked)}
         className={`relative inline-flex h-5 w-9 shrink-0 items-center rounded-full border transition-colors ${
           checked
-            ? 'border-[#a6c4eb]/45 bg-[#a6c4eb]/30'
+            ? 'border-[#4fd0e8]/55 bg-[#15234a]'
             : 'border-white/12 bg-white/[0.06]'
         }`}
       >
         <span
           className={`inline-block h-3.5 w-3.5 transform rounded-full transition-transform ${
             checked
-              ? 'translate-x-4 bg-[#f2f6ff]'
+              ? 'translate-x-4 bg-[#4fd0e8]'
               : 'translate-x-0.5 bg-[#8a97ad]'
           }`}
         />
@@ -135,7 +162,7 @@ function SliderRow({
         <label htmlFor={id} className="text-[#ccd6e6]">
           {label}
         </label>
-        <span className="font-mono-num text-[11px] text-[#a6c4eb]">
+        <span className="font-mono-num text-[11px] text-[#4fd0e8]">
           {displayValue}
         </span>
       </div>
@@ -155,11 +182,16 @@ function SliderRow({
 
 export function ControlPanel({
   state,
+  manualPose,
+  livePose,
   telemetry,
   statusMessage,
+  live2dDescriptor,
   activeTab,
   onChangeTab,
   onUpdateState,
+  onUpdateManualPose,
+  onApplyNamedPose,
   showAlphaGrid,
   onToggleAlphaGrid,
   customPresets,
@@ -170,7 +202,7 @@ export function ControlPanel({
   onResetCamera,
   onCopyObsUrl,
   obsCopied,
-  onUseBuiltInDemo,
+  onRestoreBuiltInRig,
 }: ControlPanelProps) {
   const [presetName, setPresetName] = useState('');
 
@@ -184,7 +216,7 @@ export function ControlPanel({
   return (
     <aside
       aria-label="Studio Controls"
-      className="studio-glass fixed right-4 top-[68px] z-20 flex max-h-[calc(100vh-88px)] w-[310px] flex-col overflow-hidden rounded-2xl sm:right-6"
+      className="studio-glass fixed right-4 top-[68px] z-20 flex max-h-[calc(100vh-88px)] w-[320px] flex-col overflow-hidden rounded-2xl sm:right-6"
     >
       {/* Compact 4-tab navigation */}
       <nav
@@ -201,7 +233,7 @@ export function ControlPanel({
               onClick={() => onChangeTab(tab.id)}
               className={`rounded-lg py-1.5 text-[11px] font-medium tracking-wide transition-colors ${
                 active
-                  ? 'bg-white/[0.11] text-[#f5f8ff]'
+                  ? 'bg-[#15234a]/90 text-[#f5f8ff] border border-[#4fd0e8]/30'
                   : 'text-[#8e9cb4] hover:bg-white/[0.04] hover:text-[#d8e1f0]'
               }`}
             >
@@ -221,22 +253,31 @@ export function ControlPanel({
                 ? 'border-rose-400/25 bg-rose-950/40 text-rose-200'
                 : statusMessage.level === 'warning'
                   ? 'border-amber-300/25 bg-amber-950/35 text-amber-100'
-                  : 'border-[#a6c4eb]/25 bg-[#a6c4eb]/10 text-[#dce9fa]'
+                  : 'border-[#4fd0e8]/30 bg-[#15234a]/50 text-[#dceeff]'
             }`}
           >
             {statusMessage.text}
           </div>
         )}
 
-        {/* TAB 1: TRACKING */}
+        {live2dDescriptor && (
+          <Live2DStatusCard
+            descriptor={live2dDescriptor}
+            pose={livePose}
+            onReturnToBuiltIn={onRestoreBuiltInRig}
+          />
+        )}
+
+        {/* TAB 1: TRACKING & POSE LAB */}
         {activeTab === 'tracking' && (
           <div className="space-y-4">
             <div>
-              <SectionLabel>Input Source</SectionLabel>
-              <div className="grid grid-cols-3 gap-1.5">
+              <SectionLabel>Tracking Source</SectionLabel>
+              <div className="grid grid-cols-4 gap-1.5">
                 {(
                   [
                     { id: 'demo', label: 'Demo', icon: Sparkles },
+                    { id: 'pose', label: 'Pose Lab', icon: Sliders },
                     { id: 'webcam', label: 'Webcam', icon: Video },
                     { id: 'audio', label: 'Audio', icon: Mic },
                   ] as Array<{
@@ -252,9 +293,9 @@ export function ControlPanel({
                       id={`mode-${id}`}
                       type="button"
                       onClick={() => onUpdateState({ trackingMode: id })}
-                      className={`flex flex-col items-center gap-1 rounded-xl border px-2 py-2.5 text-[11px] font-medium transition-colors ${
+                      className={`flex flex-col items-center gap-1 rounded-xl border px-1.5 py-2 text-[10px] font-medium transition-colors ${
                         selected
-                          ? 'border-[#a6c4eb]/40 bg-[#a6c4eb]/15 text-[#f2f6ff]'
+                          ? 'border-[#4fd0e8]/45 bg-[#15234a]/80 text-[#f2f6ff]'
                           : 'border-white/[0.07] bg-white/[0.02] text-[#96a4bc] hover:bg-white/[0.06] hover:text-[#e2eaf7]'
                       }`}
                     >
@@ -270,7 +311,7 @@ export function ControlPanel({
               <div className="rounded-xl border border-white/[0.07] bg-white/[0.025] p-3">
                 <div className="mb-1.5 flex items-center justify-between text-[11px] text-[#a7b4c9]">
                   <span className="inline-flex items-center gap-1.5">
-                    <Waves className="h-3.5 w-3.5 text-[#a6c4eb]" />
+                    <Waves className="h-3.5 w-3.5 text-[#4fd0e8]" />
                     Mic Vocal Energy
                   </span>
                   <span className="font-mono-num">
@@ -279,7 +320,7 @@ export function ControlPanel({
                 </div>
                 <div className="h-1.5 w-full overflow-hidden rounded-full bg-white/10">
                   <div
-                    className="h-full rounded-full bg-[#a6c4eb] transition-[width] duration-75"
+                    className="h-full rounded-full bg-[#4fd0e8] transition-[width] duration-75"
                     style={{ width: `${Math.min(100, telemetry.audioLevel * 100)}%` }}
                   />
                 </div>
@@ -291,69 +332,227 @@ export function ControlPanel({
                 <ToggleRow
                   id="toggle-demo-speech"
                   label="Conversational Lip-Sync"
-                  hint="Vowel-rich talking waves in Demo Mode"
+                  hint="Vowel-rich A/I/U/E/O speech waves in Demo"
                   checked={state.demoTalking}
                   onChange={(demoTalking) => onUpdateState({ demoTalking })}
                 />
               )}
               <ToggleRow
-                id="toggle-spring-physics"
-                label="SpringBone Hair & Tulle"
-                hint="Damped pendulum inertia on head motion"
-                checked={state.springPhysicsEnabled}
-                onChange={(springPhysicsEnabled) =>
-                  onUpdateState({ springPhysicsEnabled })
-                }
+                id="toggle-hair-physics"
+                label="Hair & Sidelock Physics"
+                hint="Verlet pendulum sway on bangs, sidelocks & back hair"
+                checked={state.physicsEnabled}
+                onChange={(physicsEnabled) => onUpdateState({ physicsEnabled })}
               />
             </div>
 
-            <div>
-              <div className="mb-2 flex items-center justify-between">
-                <SectionLabel>One-Euro Smoothing</SectionLabel>
-                <button
-                  id="btn-reset-filter"
-                  type="button"
-                  onClick={() =>
-                    onUpdateState({
-                      filterParams: { minCutoff: 1.2, beta: 0.35, dCutoff: 1.0 },
-                    })
-                  }
-                  className="mb-2 text-[10px] text-[#8fa1bc] transition-colors hover:text-[#edf4ff]"
-                >
-                  Reset
-                </button>
+            {/* Manual Pose Lab Controls */}
+            {state.trackingMode === 'pose' ? (
+              <div className="space-y-3">
+                <div className="flex items-center justify-between">
+                  <SectionLabel>QA Pose Presets</SectionLabel>
+                  <button
+                    id="btn-reset-pose"
+                    type="button"
+                    onClick={() => onApplyNamedPose('neutral')}
+                    className="mb-2 inline-flex items-center gap-1 text-[10px] text-[#8fa1bc] transition-colors hover:text-[#edf4ff]"
+                  >
+                    <RotateCcw className="h-3 w-3" />
+                    Neutral
+                  </button>
+                </div>
+                <div className="grid grid-cols-3 gap-1.5">
+                  {QA_POSE_OPTIONS.map((opt) => (
+                    <button
+                      key={opt.id}
+                      id={`qa-pose-${opt.id}`}
+                      type="button"
+                      onClick={() => onApplyNamedPose(opt.id)}
+                      className="rounded-lg border border-white/[0.08] bg-white/[0.03] px-2 py-1.5 text-[11px] font-medium text-[#d4def0] transition-colors hover:border-[#4fd0e8]/40 hover:bg-[#15234a]/70 hover:text-white"
+                    >
+                      {opt.label}
+                    </button>
+                  ))}
+                </div>
+
+                <div>
+                  <SectionLabel>Manual Rig Sliders</SectionLabel>
+                  <div className="space-y-1 rounded-xl border border-white/[0.07] bg-white/[0.02] p-3">
+                    <SliderRow
+                      id="slider-pose-yaw"
+                      label="Head Yaw"
+                      value={manualPose.yaw}
+                      min={-30}
+                      max={30}
+                      step={1}
+                      displayValue={`${Math.round(manualPose.yaw)}°`}
+                      onChange={(yaw) => onUpdateManualPose({ yaw })}
+                    />
+                    <SliderRow
+                      id="slider-pose-pitch"
+                      label="Head Pitch"
+                      value={manualPose.pitch}
+                      min={-20}
+                      max={20}
+                      step={1}
+                      displayValue={`${Math.round(manualPose.pitch)}°`}
+                      onChange={(pitch) => onUpdateManualPose({ pitch })}
+                    />
+                    <SliderRow
+                      id="slider-pose-roll"
+                      label="Head Roll"
+                      value={manualPose.roll}
+                      min={-25}
+                      max={25}
+                      step={1}
+                      displayValue={`${Math.round(manualPose.roll)}°`}
+                      onChange={(roll) => onUpdateManualPose({ roll })}
+                    />
+                    <SliderRow
+                      id="slider-pose-blink-l"
+                      label="Blink Left"
+                      value={manualPose.blinkLeft}
+                      min={0}
+                      max={1}
+                      step={0.01}
+                      displayValue={manualPose.blinkLeft.toFixed(2)}
+                      onChange={(blinkLeft) => onUpdateManualPose({ blinkLeft })}
+                    />
+                    <SliderRow
+                      id="slider-pose-blink-r"
+                      label="Blink Right"
+                      value={manualPose.blinkRight}
+                      min={0}
+                      max={1}
+                      step={0.01}
+                      displayValue={manualPose.blinkRight.toFixed(2)}
+                      onChange={(blinkRight) => onUpdateManualPose({ blinkRight })}
+                    />
+                    <SliderRow
+                      id="slider-pose-eye-x"
+                      label="Eye Gaze X"
+                      value={manualPose.eyeX}
+                      min={-1}
+                      max={1}
+                      step={0.02}
+                      displayValue={manualPose.eyeX.toFixed(2)}
+                      onChange={(eyeX) => onUpdateManualPose({ eyeX })}
+                    />
+                    <SliderRow
+                      id="slider-pose-eye-y"
+                      label="Eye Gaze Y"
+                      value={manualPose.eyeY}
+                      min={-1}
+                      max={1}
+                      step={0.02}
+                      displayValue={manualPose.eyeY.toFixed(2)}
+                      onChange={(eyeY) => onUpdateManualPose({ eyeY })}
+                    />
+                    <SliderRow
+                      id="slider-pose-mouth-open"
+                      label="Mouth Open"
+                      value={manualPose.mouthOpen}
+                      min={0}
+                      max={1}
+                      step={0.01}
+                      displayValue={manualPose.mouthOpen.toFixed(2)}
+                      onChange={(mouthOpen) =>
+                        onUpdateManualPose({
+                          mouthOpen,
+                          vowel:
+                            mouthOpen > 0.05 && manualPose.vowel === 'neutral'
+                              ? 'a'
+                              : mouthOpen <= 0.02
+                                ? 'neutral'
+                                : manualPose.vowel,
+                        })
+                      }
+                    />
+                  </div>
+                </div>
+
+                <div>
+                  <SectionLabel>Vowel Articulation</SectionLabel>
+                  <div className="grid grid-cols-6 gap-1">
+                    {VOWEL_OPTIONS.map((opt) => {
+                      const active = manualPose.vowel === opt.id;
+                      const handleVowel = (vowel: VowelShape) => {
+                        onUpdateManualPose({
+                          vowel,
+                          mouthOpen:
+                            vowel === 'neutral'
+                              ? 0
+                              : Math.max(manualPose.mouthOpen, 0.65),
+                        });
+                      };
+                      return (
+                        <button
+                          key={opt.id}
+                          id={`vowel-${opt.id}`}
+                          type="button"
+                          onClick={() => handleVowel(opt.id)}
+                          className={`rounded-lg border py-1.5 text-[10px] font-medium transition-colors ${
+                            active
+                              ? 'border-[#4fd0e8]/55 bg-[#15234a] text-[#4fd0e8]'
+                              : 'border-white/[0.08] bg-white/[0.03] text-[#98a8c4] hover:bg-white/[0.07] hover:text-white'
+                          }`}
+                        >
+                          {opt.label === 'Neutral' ? '—' : opt.label}
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
               </div>
-              <div className="space-y-2 rounded-xl border border-white/[0.07] bg-white/[0.02] p-3">
-                <SliderRow
-                  id="slider-min-cutoff"
-                  label="Rest Smoothing (minCutoff)"
-                  value={state.filterParams.minCutoff}
-                  min={0.2}
-                  max={4.0}
-                  step={0.05}
-                  displayValue={`${state.filterParams.minCutoff.toFixed(2)} Hz`}
-                  onChange={(minCutoff) =>
-                    onUpdateState({
-                      filterParams: { ...state.filterParams, minCutoff },
-                    })
-                  }
-                />
-                <SliderRow
-                  id="slider-beta"
-                  label="Motion Response (beta)"
-                  value={state.filterParams.beta}
-                  min={0}
-                  max={2.0}
-                  step={0.05}
-                  displayValue={state.filterParams.beta.toFixed(2)}
-                  onChange={(beta) =>
-                    onUpdateState({
-                      filterParams: { ...state.filterParams, beta },
-                    })
-                  }
-                />
+            ) : (
+              <div>
+                <div className="mb-2 flex items-center justify-between">
+                  <SectionLabel>One-Euro Smoothing</SectionLabel>
+                  <button
+                    id="btn-reset-filter"
+                    type="button"
+                    onClick={() =>
+                      onUpdateState({
+                        filterParams: { minCutoff: 1.2, beta: 0.35, dCutoff: 1.0 },
+                      })
+                    }
+                    className="mb-2 text-[10px] text-[#8fa1bc] transition-colors hover:text-[#edf4ff]"
+                  >
+                    Reset
+                  </button>
+                </div>
+                <div className="space-y-2 rounded-xl border border-white/[0.07] bg-white/[0.02] p-3">
+                  <SliderRow
+                    id="slider-min-cutoff"
+                    label="Rest Smoothing (minCutoff)"
+                    value={state.filterParams.minCutoff}
+                    min={0.2}
+                    max={4.0}
+                    step={0.05}
+                    displayValue={`${state.filterParams.minCutoff.toFixed(2)} Hz`}
+                    onChange={(minCutoff) =>
+                      onUpdateState({
+                        filterParams: { ...state.filterParams, minCutoff },
+                      })
+                    }
+                  />
+                  <SliderRow
+                    id="slider-beta"
+                    label="Motion Response (beta)"
+                    value={state.filterParams.beta}
+                    min={0}
+                    max={2.0}
+                    step={0.05}
+                    displayValue={state.filterParams.beta.toFixed(2)}
+                    onChange={(beta) =>
+                      onUpdateState({
+                        filterParams: { ...state.filterParams, beta },
+                      })
+                    }
+                  />
+                </div>
               </div>
-            </div>
+            )}
           </div>
         )}
 
@@ -364,32 +563,32 @@ export function ControlPanel({
               <SectionLabel>VN Expression Hotkeys</SectionLabel>
               <span className="mb-2 inline-flex items-center gap-1 text-[10px] text-[#7f8da6]">
                 <Smile className="h-3 w-3" />
-                Keys 1–5 / 0
+                Keys 1–5
               </span>
             </div>
 
             <div className="space-y-1.5">
-              {EMOTION_OPTIONS.map((option) => {
-                const active = state.emotion === option.id;
-                const handleClick = () => {
-                  const next: EmotionPresetId =
-                    active && option.id !== 'neutral' ? 'neutral' : option.id;
-                  onUpdateState({ emotion: next });
-                };
+              {EXPRESSION_OPTIONS.map((option) => {
+                const active = state.expression === option.id;
                 return (
                   <button
                     key={option.id}
-                    id={`emotion-${option.id}`}
+                    id={`expression-${option.id}`}
                     type="button"
-                    onClick={handleClick}
+                    onClick={() => onUpdateState({ expression: option.id })}
                     className={`flex w-full items-center justify-between rounded-xl border px-3 py-2.5 text-left transition-colors ${
                       active
-                        ? 'border-[#a6c4eb]/45 bg-[#a6c4eb]/16 text-[#f5f8ff]'
+                        ? 'border-[#4fd0e8]/45 bg-[#15234a]/80 text-[#f5f8ff]'
                         : 'border-white/[0.06] bg-white/[0.02] text-[#c7d2e3] hover:bg-white/[0.06] hover:text-white'
                     }`}
                   >
                     <div>
-                      <div className="text-xs font-medium">{option.label}</div>
+                      <div className="flex items-center gap-1.5 text-xs font-medium">
+                        <span>{option.label}</span>
+                        <span className="text-[10px] font-normal text-[#7a8cff]">
+                          · {option.viLabel}
+                        </span>
+                      </div>
                       <div className="text-[11px] text-[#7f8ea6]">
                         {option.subtitle}
                       </div>
@@ -397,7 +596,7 @@ export function ControlPanel({
                     <kbd
                       className={`font-mono-num rounded-md px-2 py-0.5 text-[11px] ${
                         active
-                          ? 'bg-[#a6c4eb]/25 text-[#f2f7ff]'
+                          ? 'bg-[#4fd0e8]/20 text-[#4fd0e8]'
                           : 'bg-white/[0.06] text-[#8d9cb4]'
                       }`}
                     >
@@ -410,12 +609,12 @@ export function ControlPanel({
           </div>
         )}
 
-        {/* TAB 3: LIGHTING & VFX */}
+        {/* TAB 3: VFX & ATMOSPHERE */}
         {activeTab === 'lighting' && (
           <div className="space-y-4">
             <div>
               <div className="mb-2 flex items-center justify-between">
-                <SectionLabel>Blue-Violet Rim Light</SectionLabel>
+                <SectionLabel>Midnight Rim Light</SectionLabel>
                 <span className="font-mono-num mb-2 inline-flex items-center gap-1.5 text-[10px] text-[#98a8c4]">
                   <span
                     className="h-2.5 w-2.5 rounded-full border border-white/25"
@@ -427,88 +626,43 @@ export function ControlPanel({
               <div className="space-y-2 rounded-xl border border-white/[0.07] bg-white/[0.02] p-3">
                 <SliderRow
                   id="slider-rim-intensity"
-                  label="Rim Intensity"
+                  label="Rim Aura Intensity"
                   value={state.rimIntensity}
                   min={0}
-                  max={2.5}
-                  step={0.05}
+                  max={1}
+                  step={0.02}
                   displayValue={state.rimIntensity.toFixed(2)}
                   onChange={(rimIntensity) => onUpdateState({ rimIntensity })}
-                />
-                <SliderRow
-                  id="slider-rim-azimuth"
-                  label="Azimuth Angle"
-                  value={state.rimAzimuthDeg}
-                  min={-180}
-                  max={180}
-                  step={1}
-                  displayValue={`${Math.round(state.rimAzimuthDeg)}°`}
-                  onChange={(rimAzimuthDeg) => onUpdateState({ rimAzimuthDeg })}
-                />
-                <SliderRow
-                  id="slider-rim-elevation"
-                  label="Elevation Angle"
-                  value={state.rimElevationDeg}
-                  min={-20}
-                  max={80}
-                  step={1}
-                  displayValue={`${Math.round(state.rimElevationDeg)}°`}
-                  onChange={(rimElevationDeg) =>
-                    onUpdateState({ rimElevationDeg })
-                  }
                 />
               </div>
             </div>
 
             <div>
-              <SectionLabel>Atmosphere & Post-FX</SectionLabel>
+              <SectionLabel>Midnight Piano VFX</SectionLabel>
               <div className="space-y-2 rounded-xl border border-white/[0.07] bg-white/[0.02] px-3 py-2">
                 <ToggleRow
-                  id="toggle-bloom"
-                  label="Subtle Concert Bloom"
+                  id="toggle-particles"
+                  label="Floating Light Particles"
                   hint={
                     state.backgroundMode === 'piano'
-                      ? 'Soft highlight glow over Midnight Piano'
-                      : 'Auto-bypassed in Transparent/Chroma for clean key'
+                      ? 'Drifting concert-hall light motes'
+                      : 'Auto-suppressed in Transparent/Chroma for clean OBS key'
                   }
-                  checked={state.bloomEnabled}
-                  onChange={(bloomEnabled) => onUpdateState({ bloomEnabled })}
+                  checked={state.particlesEnabled}
+                  onChange={(particlesEnabled) =>
+                    onUpdateState({ particlesEnabled })
+                  }
                 />
-                {state.bloomEnabled && state.backgroundMode === 'piano' && (
-                  <SliderRow
-                    id="slider-bloom-strength"
-                    label="Bloom Intensity"
-                    value={state.bloomStrength}
-                    min={0}
-                    max={0.65}
-                    step={0.01}
-                    displayValue={state.bloomStrength.toFixed(2)}
-                    onChange={(bloomStrength) =>
-                      onUpdateState({ bloomStrength })
-                    }
-                  />
-                )}
-                <div className="border-t border-white/[0.06] pt-1">
-                  <ToggleRow
-                    id="toggle-particles"
-                    label="Floating Light Particles"
-                    hint="Drifting moonlight motes in background"
-                    checked={state.particlesEnabled}
-                    onChange={(particlesEnabled) =>
-                      onUpdateState({ particlesEnabled })
-                    }
-                  />
-                </div>
               </div>
             </div>
 
             <div className="flex items-center justify-between rounded-xl border border-white/[0.06] bg-white/[0.015] px-3 py-2 text-[11px] text-[#8b99b1]">
               <span className="inline-flex items-center gap-1.5">
-                <SunMedium className="h-3.5 w-3.5 text-[#a6c4eb]" />
-                Soft VN Face Shading
+                <Layers className="h-3.5 w-3.5 text-[#4fd0e8]" />
+                PixiJS v8 2.5D Mesh Rig
               </span>
-              <span className="font-mono-num text-[10px] text-[#a6c4eb]">
-                32° Portrait
+              <span className="font-mono-num text-[10px] text-[#4fd0e8]">
+                {telemetry.canvasWidth}×{telemetry.canvasHeight}
               </span>
             </div>
           </div>
@@ -518,12 +672,12 @@ export function ControlPanel({
         {activeTab === 'camera' && (
           <div className="space-y-4">
             <div>
-              <SectionLabel>Backdrop Mode</SectionLabel>
+              <SectionLabel>OBS Backdrop Mode</SectionLabel>
               <div className="grid grid-cols-3 gap-1.5">
                 {(
                   [
-                    { id: 'piano', label: 'Piano' },
-                    { id: 'transparent', label: 'Alpha OBS' },
+                    { id: 'piano', label: 'Piano VFX' },
+                    { id: 'transparent', label: 'Transparent' },
                     { id: 'chroma', label: 'Chroma' },
                   ] as Array<{ id: BackgroundMode; label: string }>
                 ).map((item) => {
@@ -536,7 +690,7 @@ export function ControlPanel({
                       onClick={() => onUpdateState({ backgroundMode: item.id })}
                       className={`rounded-xl border px-2 py-2 text-[11px] font-medium transition-colors ${
                         active
-                          ? 'border-[#a6c4eb]/45 bg-[#a6c4eb]/16 text-[#f5f8ff]'
+                          ? 'border-[#4fd0e8]/45 bg-[#15234a]/80 text-[#f5f8ff]'
                           : 'border-white/[0.07] bg-white/[0.02] text-[#98a6be] hover:bg-white/[0.06] hover:text-white'
                       }`}
                     >
@@ -551,7 +705,7 @@ export function ControlPanel({
                   <ToggleRow
                     id="toggle-alpha-grid"
                     label="Preview Alpha Grid"
-                    hint="Auto-hides when HUD is off (H)"
+                    hint="Auto-hides when HUD is off (H or ?hud=0)"
                     checked={showAlphaGrid}
                     onChange={onToggleAlphaGrid}
                   />
@@ -561,7 +715,7 @@ export function ControlPanel({
 
             <div>
               <div className="mb-2 flex items-center justify-between">
-                <SectionLabel>Framing Presets</SectionLabel>
+                <SectionLabel>Camera Framing</SectionLabel>
                 <button
                   id="btn-reset-camera"
                   type="button"
@@ -581,9 +735,9 @@ export function ControlPanel({
                       id={`preset-${preset.id}`}
                       type="button"
                       onClick={() => onApplyCameraPreset(preset)}
-                      className={`rounded-xl border px-2 py-2 text-[11px] font-medium transition-colors ${
+                      className={`rounded-xl border px-1.5 py-2 text-[10px] font-medium transition-colors ${
                         active
-                          ? 'border-[#a6c4eb]/45 bg-[#a6c4eb]/16 text-[#f5f8ff]'
+                          ? 'border-[#4fd0e8]/45 bg-[#15234a]/80 text-[#f5f8ff]'
                           : 'border-white/[0.07] bg-white/[0.02] text-[#98a6be] hover:bg-white/[0.06] hover:text-white'
                       }`}
                     >
@@ -593,22 +747,43 @@ export function ControlPanel({
                 })}
               </div>
 
-              {/* Save custom camera angle */}
+              <div className="mt-2 rounded-xl border border-white/[0.07] bg-white/[0.02] px-3 py-2">
+                <SliderRow
+                  id="slider-camera-zoom"
+                  label="Zoom (Scroll Wheel)"
+                  value={state.camera.zoom}
+                  min={0.5}
+                  max={2.4}
+                  step={0.05}
+                  displayValue={`${Math.round(state.camera.zoom * 100)}%`}
+                  onChange={(zoom) =>
+                    onUpdateState({ camera: { ...state.camera, zoom } })
+                  }
+                />
+                <div className="flex items-center justify-between pt-1 text-[10px] text-[#7e90ae]">
+                  <span>Drag canvas to pan</span>
+                  <span className="font-mono-num text-[#98a8c4]">
+                    X:{Math.round(state.camera.panX)} Y:{Math.round(state.camera.panY)}
+                  </span>
+                </div>
+              </div>
+
+              {/* Save custom camera framing */}
               <form onSubmit={handleSavePreset} className="mt-2.5 flex gap-1.5">
                 <input
                   id="input-custom-preset"
                   type="text"
                   value={presetName}
                   onChange={(e) => setPresetName(e.target.value)}
-                  placeholder="Save current camera..."
+                  placeholder="Save current framing..."
                   maxLength={24}
-                  className="min-w-0 flex-1 rounded-xl border border-white/[0.09] bg-black/25 px-2.5 py-1.5 text-xs text-[#edf3fc] placeholder-[#6b7890] outline-none transition-colors focus:border-[#a6c4eb]/45"
+                  className="min-w-0 flex-1 rounded-xl border border-white/[0.09] bg-black/25 px-2.5 py-1.5 text-xs text-[#edf3fc] placeholder-[#6b7890] outline-none transition-colors focus:border-[#4fd0e8]/45"
                 />
                 <button
                   id="btn-save-preset"
                   type="submit"
                   className="inline-flex shrink-0 items-center gap-1 rounded-xl border border-white/[0.1] bg-white/[0.06] px-2.5 py-1.5 text-xs font-medium text-[#e4ecf8] transition-colors hover:bg-white/[0.12]"
-                  title="Save current OrbitControls camera view"
+                  title="Save current zoom & pan framing to localStorage"
                 >
                   <Plus className="h-3.5 w-3.5" />
                   Save
@@ -627,7 +802,7 @@ export function ControlPanel({
                         onClick={() => onApplyCameraPreset(preset)}
                         className="flex min-w-0 flex-1 items-center gap-1.5 text-left text-xs text-[#d6e0f0] hover:text-white"
                       >
-                        <Camera className="h-3 w-3 shrink-0 text-[#8fa5c8]" />
+                        <Camera className="h-3 w-3 shrink-0 text-[#4fd0e8]" />
                         <span className="truncate">{preset.label}</span>
                       </button>
                       <button
@@ -650,36 +825,39 @@ export function ControlPanel({
                 id="btn-copy-obs-url"
                 type="button"
                 onClick={onCopyObsUrl}
-                className="flex w-full items-center justify-center gap-2 rounded-xl border border-[#a6c4eb]/30 bg-[#a6c4eb]/14 px-3 py-2 text-xs font-medium text-[#edf4ff] transition-colors hover:bg-[#a6c4eb]/22"
+                className="flex w-full items-center justify-center gap-2 rounded-xl border border-[#4fd0e8]/35 bg-[#15234a]/75 px-3 py-2 text-xs font-medium text-[#edf6ff] transition-colors hover:bg-[#15234a]"
               >
                 {obsCopied ? (
                   <>
-                    <Check className="h-3.5 w-3.5 text-[#8fd4b8]" />
+                    <Check className="h-3.5 w-3.5 text-[#4fd0e8]" />
                     <span>Copied OBS Source URL</span>
                   </>
                 ) : (
                   <>
-                    <Copy className="h-3.5 w-3.5 text-[#a6c4eb]" />
+                    <Copy className="h-3.5 w-3.5 text-[#4fd0e8]" />
                     <span>Copy OBS URL (?bg=transparent&amp;hud=0)</span>
                   </>
                 )}
               </button>
               <p className="text-[11px] leading-relaxed text-[#7c8ba3]">
-                Drag &amp; drop any <code className="font-mono-num text-[#b8c9e4]">.vrm</code>{' '}
-                file directly onto the canvas, or press{' '}
+                Drop a Live2D{' '}
+                <code className="font-mono-num text-[#4fd0e8]">.model3.json</code>{' '}
+                or custom{' '}
+                <code className="font-mono-num text-[#7a8cff]">rig_data.json</code>{' '}
+                onto the viewport, or press{' '}
                 <kbd className="font-mono-num rounded bg-white/[0.07] px-1 text-[#c6d6ee]">
                   H
                 </kbd>{' '}
                 to hide all HUD panels.
               </p>
 
-              {telemetry.avatarKind === 'vrm' && (
+              {telemetry.isCustomSource && (
                 <button
                   type="button"
-                  onClick={onUseBuiltInDemo}
+                  onClick={onRestoreBuiltInRig}
                   className="w-full rounded-xl border border-white/[0.08] bg-white/[0.03] px-3 py-1.5 text-xs text-[#b8c6dc] transition-colors hover:bg-white/[0.08] hover:text-white"
                 >
-                  Restore Built-in VN Bust Demo
+                  Restore Built-in 2.5D Artwork Rig
                 </button>
               )}
             </div>

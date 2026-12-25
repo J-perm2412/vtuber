@@ -10,19 +10,22 @@ export function DropOverlay({ visible }: DropOverlayProps) {
   return (
     <div
       aria-live="polite"
-      className="pointer-events-none fixed inset-0 z-50 flex items-center justify-center bg-[#060912]/72 backdrop-blur-md transition-opacity"
+      className="pointer-events-none fixed inset-0 z-50 flex items-center justify-center bg-[#060914]/76 backdrop-blur-md transition-opacity"
     >
-      <div className="studio-glass flex max-w-sm flex-col items-center rounded-2xl border-[#a6c4eb]/35 px-10 py-9 text-center">
-        <div className="mb-4 flex h-12 w-12 items-center justify-center rounded-full border border-[#a6c4eb]/30 bg-[#a6c4eb]/12 text-[#d4e5fc]">
+      <div className="studio-glass flex max-w-md flex-col items-center rounded-2xl border-[#4fd0e8]/35 px-10 py-9 text-center">
+        <div className="mb-4 flex h-12 w-12 items-center justify-center rounded-full border border-[#4fd0e8]/35 bg-[#15234a]/70 text-[#4fd0e8]">
           <Upload className="h-5 w-5" />
         </div>
         <div className="font-editorial text-2xl font-medium tracking-wide text-[#f4f7fc]">
-          Drop VRM Avatar
+          Drop Live2D or 2.5D Rig
         </div>
-        <p className="mt-1.5 text-xs leading-relaxed text-[#98a6be]">
-          Release a <code className="font-mono-num text-[#c6d8f2]">.vrm</code>{' '}
-          (VRM 0.x or 1.0) model anywhere in the viewport to load with live
-          SpringBone physics and VN lighting.
+        <p className="mt-2 text-xs leading-relaxed text-[#98a8c4]">
+          Drop a Live2D Cubism{' '}
+          <code className="font-mono-num text-[#4fd0e8]">.model3.json</code>{' '}
+          (with optional <code className="font-mono-num text-[#c7d6f2]">.moc3</code>,
+          textures &amp; physics) or a custom{' '}
+          <code className="font-mono-num text-[#7a8cff]">rig_data.json</code>{' '}
+          manifest anywhere in the studio.
         </p>
       </div>
     </div>

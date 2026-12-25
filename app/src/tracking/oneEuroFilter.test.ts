@@ -1,5 +1,10 @@
 import { describe, expect, it } from 'vitest';
-import { OneEuroFilter, OneEuroFilterMap } from './oneEuroFilter';
+import {
+  OneEuroFilter,
+  OneEuroFilterMap,
+  Rig25DPoseFilter,
+} from './oneEuroFilter';
+import { createNeutralRig25DPose } from './types';
 
 describe('OneEuroFilter', () => {
   it('converges toward a constant target value cleanly', () => {
@@ -105,5 +110,31 @@ describe('OneEuroFilter', () => {
 
     map.reset();
     expect(map.filter('pitch', -0.7, 0)).toBe(-0.7);
+  });
+
+  it('smooths Rig25DPose numeric channels while preserving discrete vowel and expression', () => {
+    const poseFilter = new Rig25DPoseFilter({ minCutoff: 1.0, beta: 0.25 });
+    const start = createNeutralRig25DPose();
+    const first = poseFilter.filter(start, 0);
+    expect(first.yaw).toBe(0);
+
+    const next = poseFilter.filter(
+      {
+        ...start,
+        yaw: 25,
+        blinkLeft: 1,
+        eyeX: 0.8,
+        mouthOpen: 0.9,
+        vowel: 'a',
+        expression: 'surprised',
+      },
+      1 / 60,
+    );
+    expect(next.yaw).toBeGreaterThan(0);
+    expect(next.yaw).toBeLessThan(25);
+    expect(next.blinkLeft).toBeGreaterThan(0);
+    expect(next.blinkLeft).toBeLessThan(1);
+    expect(next.vowel).toBe('a');
+    expect(next.expression).toBe('surprised');
   });
 });

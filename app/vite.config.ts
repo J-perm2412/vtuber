@@ -20,8 +20,7 @@ export default defineConfig({
     rollupOptions: {
       output: {
         manualChunks: {
-          three: ['three'],
-          vrm: ['@pixiv/three-vrm'],
+          pixi: ['pixi.js'],
           mediapipe: ['@mediapipe/tasks-vision'],
         },
       },

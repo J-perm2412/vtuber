@@ -3,11 +3,17 @@ import {
   FilesetResolver,
   type FaceLandmarkerResult,
 } from '@mediapipe/tasks-vision';
-import { mapARKitToVRM } from './blendshapeMapper';
+import {
+  extractBrowLiftFromARKit,
+  mapARKitToVRM,
+  trackingFrameToRig25DPose,
+} from './blendshapeMapper';
 import { extractHeadRotationFromMatrix } from './headRotation';
 import {
   createNeutralExpressionWeights,
   createZeroHeadRotation,
+  type ExpressionPreset,
+  type Rig25DPose,
   type TrackingFrame,
 } from './types';
 
@@ -42,6 +48,7 @@ export class MediaPipeFaceTracker {
     timestampSec: 0,
     headRotation: createZeroHeadRotation(),
     expressions: createNeutralExpressionWeights(),
+    browLift: 0,
     hasSignal: false,
   };
   private readonly callbacks: FaceTrackerCallbacks;
@@ -82,7 +89,7 @@ export class MediaPipeFaceTracker {
     ) {
       this.setStatus(
         'error',
-        'Webcam API unavailable in this browser environment. Switch to Demo Mode or Audio Lip-Sync.',
+        'Webcam API unavailable in this browser environment. Switch to Demo Mode or Pose Lab.',
       );
       return false;
     }
@@ -101,7 +108,7 @@ export class MediaPipeFaceTracker {
       const reason = err instanceof Error ? err.message : String(err);
       this.setStatus(
         'error',
-        `Unable to access webcam (${reason}). Falling back safely — use Demo Mode to preview.`,
+        `Unable to access webcam (${reason}). Falling back safely — use Demo Mode or Pose Lab to preview.`,
       );
       this.stop();
       return false;
@@ -220,13 +227,33 @@ export class MediaPipeFaceTracker {
       ? mapARKitToVRM(blendshapeCats)
       : this.lastFrame.expressions;
 
+    const browLift = blendshapeCats
+      ? extractBrowLiftFromARKit(blendshapeCats)
+      : (this.lastFrame.browLift ?? 0);
+
     this.lastFrame = {
       timestampSec,
       headRotation,
       expressions,
+      browLift,
       hasSignal: true,
     };
     return this.lastFrame;
+  }
+
+  sampleRig25DPose(
+    nowMs: number,
+    options: { overrideExpression?: ExpressionPreset | null; breathing?: number } = {},
+  ): { pose: Rig25DPose; hasSignal: boolean } {
+    const frame = this.sample(nowMs);
+    return {
+      pose: trackingFrameToRig25DPose(frame, {
+        overrideExpression: options.overrideExpression,
+        breathing: options.breathing,
+        browLift: frame.browLift,
+      }),
+      hasSignal: frame.hasSignal,
+    };
   }
 
   stop(): void {

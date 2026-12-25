@@ -3,8 +3,15 @@ import {
   createNeutralExpressionWeights,
   type CategoryLike,
   type EmotionPresetId,
+  type ExpressionPreset,
+  type HeadRotation,
+  type Rig25DPose,
+  type TrackingFrame,
+  type VowelShape,
   type VrmExpressionWeights,
 } from './types';
+
+const RAD_TO_DEG = 180 / Math.PI;
 
 function clamp01(value: number): number {
   return clamp(value, 0, 1);
@@ -34,7 +41,7 @@ export function normalizeBlendshapeScores(
 }
 
 /**
- * Maps the 52 ARKit blendshape scores into normalized VRM 1.0 expression weights
+ * Maps the 52 ARKit blendshape scores into normalized expression weights
  * tuned for calm, refined Visual Novel facial articulation (no exaggerated cartoons).
  */
 export function mapARKitToVRM(
@@ -124,7 +131,219 @@ export function mapARKitToVRM(
 }
 
 /**
- * Returns curated Visual Novel emotion preset weights for hotkeys 1–5 and 0.
+ * Classifies continuous vowel blendshape weights into a discrete 2.5D mouth
+ * vowel shape (`neutral` | `a` | `i` | `u` | `e` | `o`) and unified `mouthOpen` in [0, 1].
+ */
+export function classifyVowelShape(
+  weights: Pick<VrmExpressionWeights, 'aa' | 'ih' | 'ou' | 'ee' | 'oh'>,
+  threshold = 0.08,
+): { mouthOpen: number; vowel: VowelShape } {
+  const candidates: Array<{ vowel: VowelShape; score: number }> = [
+    { vowel: 'a', score: clamp01(weights.aa) },
+    { vowel: 'i', score: clamp01(weights.ih) },
+    { vowel: 'u', score: clamp01(weights.ou) },
+    { vowel: 'e', score: clamp01(weights.ee) },
+    { vowel: 'o', score: clamp01(weights.oh) },
+  ];
+
+  let best: { vowel: VowelShape; score: number } = {
+    vowel: 'neutral',
+    score: 0,
+  };
+  for (const candidate of candidates) {
+    if (candidate.score > best.score) {
+      best = candidate;
+    }
+  }
+
+  if (best.score < threshold) {
+    return { mouthOpen: 0, vowel: 'neutral' };
+  }
+
+  // Weight open amplitude slightly higher for open-jaw vowels ('a', 'o')
+  // while preserving crisp opening for 'e', 'i', 'u'
+  const mouthOpen = clamp01(
+    Math.max(
+      best.score,
+      weights.aa * 0.95 + weights.oh * 0.25 + weights.ee * 0.15,
+    ),
+  );
+  return { mouthOpen, vowel: best.vowel };
+}
+
+/**
+ * Infers a mature VN expression preset from tracked facial weights unless
+ * an explicit manual preset override is provided.
+ */
+export function inferExpressionPreset(
+  weights: VrmExpressionWeights,
+  overrideExpression?: ExpressionPreset | null,
+): ExpressionPreset {
+  if (overrideExpression) {
+    return overrideExpression;
+  }
+  if (weights.surprised >= 0.45) {
+    return 'surprised';
+  }
+  if (weights.blush >= 0.45) {
+    return 'blush';
+  }
+  if (weights.sad >= 0.42) {
+    return 'melancholic';
+  }
+  if (weights.happy >= 0.38) {
+    return 'gentle_smile';
+  }
+  return 'calm';
+}
+
+/**
+ * Computes browLift in [-1, 1] directly from raw ARKit blendshape scores.
+ */
+export function extractBrowLiftFromARKit(
+  input: CategoryLike[] | Record<string, number>,
+): number {
+  const s = normalizeBlendshapeScores(input);
+  const get = (name: string): number => s[name] ?? 0;
+  const browInnerUp = get('browInnerUp');
+  const browOuterUp = (get('browOuterUpLeft') + get('browOuterUpRight')) * 0.5;
+  const browDown = (get('browDownLeft') + get('browDownRight')) * 0.5;
+  return clamp(browInnerUp * 0.6 + browOuterUp * 0.45 - browDown * 0.95, -1, 1);
+}
+
+/**
+ * Converts radian HeadRotation (positive yaw = turn left, positive pitch = look down,
+ * positive roll = CCW) into Rig25DPose degrees (yaw > 0 = look right, pitch > 0 = look up,
+ * roll > 0 = clockwise) within safe 2.5D rig bounds.
+ */
+export function headRotationToRig25DDegrees(rotation: HeadRotation): {
+  yaw: number;
+  pitch: number;
+  roll: number;
+} {
+  return {
+    yaw: clamp(-rotation.yaw * RAD_TO_DEG, -35, 35),
+    pitch: clamp(-rotation.pitch * RAD_TO_DEG, -25, 25),
+    roll: clamp(-rotation.roll * RAD_TO_DEG, -25, 25),
+  };
+}
+
+export interface MapRig25DPoseOptions {
+  headRotation?: HeadRotation;
+  overrideExpression?: ExpressionPreset | null;
+  breathing?: number;
+}
+
+/**
+ * Maps MediaPipe ARKit blendshapes + optional head rotation directly into a
+ * canonical `Rig25DPose` for the PixiJS 2.5D Artwork Rig.
+ */
+export function mapARKitToRig25DPose(
+  input: CategoryLike[] | Record<string, number>,
+  options: MapRig25DPoseOptions = {},
+): Rig25DPose {
+  const weights = mapARKitToVRM(input);
+  const browLift = extractBrowLiftFromARKit(input);
+  const angles = options.headRotation
+    ? headRotationToRig25DDegrees(options.headRotation)
+    : { yaw: 0, pitch: 0, roll: 0 };
+
+  const { mouthOpen, vowel } = classifyVowelShape(weights);
+  const eyeX = clamp(weights.lookRight - weights.lookLeft, -1, 1);
+  const eyeY = clamp(weights.lookUp - weights.lookDown, -1, 1);
+  const expression = inferExpressionPreset(weights, options.overrideExpression);
+
+  return {
+    yaw: angles.yaw,
+    pitch: angles.pitch,
+    roll: angles.roll,
+    blinkLeft: weights.blinkLeft,
+    blinkRight: weights.blinkRight,
+    eyeX,
+    eyeY,
+    mouthOpen,
+    vowel,
+    expression,
+    browLift,
+    breathing: clamp01(options.breathing ?? 0),
+  };
+}
+
+/**
+ * Converts a unified TrackingFrame (from Demo, Webcam, or Audio Lip-Sync)
+ * into a canonical `Rig25DPose`.
+ */
+export function trackingFrameToRig25DPose(
+  frame: TrackingFrame,
+  options: {
+    overrideExpression?: ExpressionPreset | null;
+    breathing?: number;
+    browLift?: number;
+  } = {},
+): Rig25DPose {
+  const angles = headRotationToRig25DDegrees(frame.headRotation);
+  const { mouthOpen, vowel } = classifyVowelShape(frame.expressions);
+  const eyeX = clamp(frame.expressions.lookRight - frame.expressions.lookLeft, -1, 1);
+  const eyeY = clamp(frame.expressions.lookUp - frame.expressions.lookDown, -1, 1);
+  const expression = inferExpressionPreset(
+    frame.expressions,
+    options.overrideExpression,
+  );
+  const inferredBrow =
+    frame.browLift ??
+    clamp(
+      frame.expressions.surprised * 0.7 - frame.expressions.angry * 0.65,
+      -1,
+      1,
+    );
+
+  return {
+    yaw: angles.yaw,
+    pitch: angles.pitch,
+    roll: angles.roll,
+    blinkLeft: clamp01(frame.expressions.blinkLeft),
+    blinkRight: clamp01(frame.expressions.blinkRight),
+    eyeX,
+    eyeY,
+    mouthOpen,
+    vowel,
+    expression,
+    browLift: clamp(options.browLift ?? inferredBrow, -1, 1),
+    breathing: clamp01(options.breathing ?? frame.breathing ?? 0),
+  };
+}
+
+/**
+ * Frame-rate independent exponential damping between two Rig25DPose objects.
+ */
+export function dampRig25DPose(
+  current: Rig25DPose,
+  target: Rig25DPose,
+  deltaSec: number,
+  smoothSpeed = 16,
+): Rig25DPose {
+  const dt = Math.max(0, Number.isFinite(deltaSec) ? deltaSec : 0);
+  const t = 1 - Math.exp(-Math.max(0.1, smoothSpeed) * dt);
+  const lerp = (a: number, b: number) => a + (b - a) * t;
+
+  return {
+    yaw: clamp(lerp(current.yaw, target.yaw), -35, 35),
+    pitch: clamp(lerp(current.pitch, target.pitch), -25, 25),
+    roll: clamp(lerp(current.roll, target.roll), -25, 25),
+    blinkLeft: clamp01(lerp(current.blinkLeft, target.blinkLeft)),
+    blinkRight: clamp01(lerp(current.blinkRight, target.blinkRight)),
+    eyeX: clamp(lerp(current.eyeX, target.eyeX), -1, 1),
+    eyeY: clamp(lerp(current.eyeY, target.eyeY), -1, 1),
+    mouthOpen: clamp01(lerp(current.mouthOpen, target.mouthOpen)),
+    vowel: target.vowel,
+    expression: target.expression,
+    browLift: clamp(lerp(current.browLift ?? 0, target.browLift ?? 0), -1, 1),
+    breathing: clamp01(lerp(current.breathing ?? 0, target.breathing ?? 0)),
+  };
+}
+
+/**
+ * Returns curated Visual Novel emotion preset weights for legacy VRM consumers.
  */
 export function getEmotionOverlayWeights(
   preset: EmotionPresetId,
@@ -166,8 +385,6 @@ export function getEmotionOverlayWeights(
 
 /**
  * Merges live tracked expressions with a manual hotkey emotion overlay cleanly.
- * Uses additive max/blend semantics so blinking and lip-sync remain responsive
- * unless explicitly overridden (such as Closed Eyes).
  */
 export function mergeExpressionWithEmotion(
   tracked: VrmExpressionWeights,
@@ -186,14 +403,19 @@ export function mergeExpressionWithEmotion(
     const targetVal = (overlay[key] ?? 0) * strength;
     if (key === 'blinkLeft' || key === 'blinkRight') {
       result[key] = clamp01(Math.max(result[key], targetVal));
-    } else if (key === 'oh' || key === 'aa' || key === 'ih' || key === 'ou' || key === 'ee') {
+    } else if (
+      key === 'oh' ||
+      key === 'aa' ||
+      key === 'ih' ||
+      key === 'ou' ||
+      key === 'ee'
+    ) {
       result[key] = clamp01(Math.max(result[key], targetVal));
     } else {
       result[key] = clamp01(result[key] * (1 - strength * 0.45) + targetVal);
     }
   }
 
-  // Softly prevent conflicting emotions when a deliberate hotkey preset is active
   if (preset === 'melancholic') {
     result.happy = clamp01(result.happy * (1 - 0.75 * strength));
   } else if (preset === 'gentleSmile') {
@@ -223,9 +445,6 @@ export function dampExpressionWeights(
   return out;
 }
 
-/**
- * Maps canonical VRM 1.0 expression keys to VRM 0.x blendshape preset aliases.
- */
 const VRM1_TO_VRM0_MAP: Record<keyof VrmExpressionWeights, string[]> = {
   aa: ['a', 'aa'],
   ih: ['i', 'ih'],
@@ -268,8 +487,7 @@ const VRM1_CANONICAL_CANDIDATES: Record<keyof VrmExpressionWeights, string[]> = 
 
 /**
  * Resolves normalized expression weights into concrete expression names compatible with
- * either VRM 1.0 (`aa`, `blinkLeft`, `happy`, `sad`, `relaxed`) or VRM 0.x (`a`, `blink_l`, `joy`, `sorrow`, `fun`).
- * If `availableNames` is provided, matches exact or case-insensitive available expression keys on the model.
+ * either VRM 1.0 or VRM 0.x.
  */
 export function resolveVrmExpressionEntries(
   weights: VrmExpressionWeights,
@@ -297,8 +515,6 @@ export function resolveVrmExpressionEntries(
     const candidates = candidatesTable[key];
 
     if (!exactSet || !lowerLookup) {
-      // Without an explicit model expression list, emit the primary target version key
-      // (skipping custom blush unless present on the model, or include it if requested).
       if (key === 'blush') continue;
       entries.push([candidates[0], value]);
       continue;
@@ -322,7 +538,6 @@ export function resolveVrmExpressionEntries(
     }
   }
 
-  // Also emit combined 'blink' if a model only exposes unified blink rather than left/right
   if (exactSet && lowerLookup) {
     const hasSplitBlink =
       entries.some(([k]) => k.toLowerCase() === 'blinkleft' || k.toLowerCase() === 'blink_l') ||

@@ -1,0 +1,2320 @@
+{
+  "meta": {
+    "name": "VTuber25D_VN_Character",
+    "format": "Inochi2D-Template",
+    "version": "1.0.0",
+    "canvas_size": {
+      "width": 1500,
+      "height": 2388
+    },
+    "source_image": "assets/ref/sprite_shirt_front.png",
+    "psd_path": "assets/exports/character_live2d_ready.psd",
+    "layer_count": 28
+  },
+  "physics": {
+    "pixels_per_meter": 1000.0,
+    "gravity": 9.8,
+    "chains": [
+      {
+        "node_uuid": 2010,
+        "node_name": "bg_hair_back",
+        "enabled": true,
+        "model_type": "Pendulum",
+        "joints": 5,
+        "stiffness": 0.32,
+        "damping": 0.86,
+        "gravity": 1.0,
+        "wind_weight": 0.65,
+        "length_px": 2384
+      },
+      {
+        "node_uuid": 2240,
+        "node_name": "hair_sidelock_l",
+        "enabled": true,
+        "model_type": "Pendulum",
+        "joints": 5,
+        "stiffness": 0.42,
+        "damping": 0.84,
+        "gravity": 1.0,
+        "wind_weight": 0.9,
+        "length_px": 1161
+      },
+      {
+        "node_uuid": 2250,
+        "node_name": "hair_sidelock_r",
+        "enabled": true,
+        "model_type": "Pendulum",
+        "joints": 5,
+        "stiffness": 0.42,
+        "damping": 0.84,
+        "gravity": 1.0,
+        "wind_weight": 0.9,
+        "length_px": 1152
+      },
+      {
+        "node_uuid": 2260,
+        "node_name": "hair_bangs_l",
+        "enabled": true,
+        "model_type": "Pendulum",
+        "joints": 3,
+        "stiffness": 0.62,
+        "damping": 0.82,
+        "gravity": 0.75,
+        "wind_weight": 0.55,
+        "length_px": 437
+      },
+      {
+        "node_uuid": 2270,
+        "node_name": "hair_bangs_r",
+        "enabled": true,
+        "model_type": "Pendulum",
+        "joints": 3,
+        "stiffness": 0.62,
+        "damping": 0.82,
+        "gravity": 0.75,
+        "wind_weight": 0.55,
+        "length_px": 501
+      },
+      {
+        "node_uuid": 2280,
+        "node_name": "hair_bangs_center",
+        "enabled": true,
+        "model_type": "Pendulum",
+        "joints": 3,
+        "stiffness": 0.68,
+        "damping": 0.84,
+        "gravity": 0.7,
+        "wind_weight": 0.5,
+        "length_px": 351
+      }
+    ]
+  },
+  "nodes": {
+    "uuid": 1000,
+    "name": "Root",
+    "type": "Node",
+    "enabled": true,
+    "zsort": 0,
+    "transform": {
+      "trans": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "rot": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "scale": [
+        1.0,
+        1.0
+      ]
+    },
+    "children": [
+      {
+        "uuid": 1010,
+        "name": "Body",
+        "type": "Node",
+        "enabled": true,
+        "zsort": 0,
+        "transform": {
+          "trans": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "rot": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "scale": [
+            1.0,
+            1.0
+          ]
+        },
+        "children": [
+          {
+            "uuid": 1020,
+            "name": "Neck",
+            "type": "Node",
+            "enabled": true,
+            "zsort": 0,
+            "transform": {
+              "trans": [
+                0.0,
+                0.0,
+                0.0
+              ],
+              "rot": [
+                0.0,
+                0.0,
+                0.0
+              ],
+              "scale": [
+                1.0,
+                1.0
+              ]
+            },
+            "children": [
+              {
+                "uuid": 1030,
+                "name": "Head",
+                "type": "Node",
+                "enabled": true,
+                "zsort": 0,
+                "transform": {
+                  "trans": [
+                    0.0,
+                    0.0,
+                    0.0
+                  ],
+                  "rot": [
+                    0.0,
+                    0.0,
+                    0.0
+                  ],
+                  "scale": [
+                    1.0,
+                    1.0
+                  ]
+                },
+                "children": [
+                  {
+                    "uuid": 1040,
+                    "name": "Eye_l",
+                    "type": "Node",
+                    "enabled": true,
+                    "zsort": 0,
+                    "transform": {
+                      "trans": [
+                        0.0,
+                        0.0,
+                        0.0
+                      ],
+                      "rot": [
+                        0.0,
+                        0.0,
+                        0.0
+                      ],
+                      "scale": [
+                        1.0,
+                        1.0
+                      ]
+                    },
+                    "children": [
+                      {
+                        "uuid": 2110,
+                        "name": "eye_white_l",
+                        "display_name": "Left Eye Sclera (Mask)",
+                        "type": "Part",
+                        "group": "Eyes",
+                        "parent_logical": "eye_l",
+                        "enabled": true,
+                        "zsort": -60,
+                        "z_index": 60,
+                        "transform": {
+                          "trans": [
+                            -93.0,
+                            -750.0,
+                            0.0
+                          ],
+                          "rot": [
+                            0.0,
+                            0.0,
+                            0.0
+                          ],
+                          "scale": [
+                            1.0,
+                            1.0
+                          ]
+                        },
+                        "pivot_canvas": {
+                          "x": 657.0,
+                          "y": 444.0
+                        },
+                        "pivot_local": {
+                          "x": 0.495935,
+                          "y": 0.457447
+                        },
+                        "bbox": {
+                          "x": 596,
+                          "y": 401,
+                          "width": 123,
+                          "height": 94
+                        },
+                        "texture": "layers/eye_white_l.png",
+                        "opacity": 1.0,
+                        "blend_mode": "Normal",
+                        "mesh": {
+                          "cols": 8,
+                          "rows": 6,
+                          "origin": [
+                            -61.0,
+                            -43.0
+                          ]
+                        },
+                        "parallax": {
+                          "yaw_x": 0.48,
+                          "yaw_y": 0.03,
+                          "pitch_x": 0.02,
+                          "pitch_y": 0.48,
+                          "depth_z": 0.48
+                        },
+                        "masks": [],
+                        "mask_threshold": 0.0,
+                        "children": []
+                      },
+                      {
+                        "uuid": 2130,
+                        "name": "iris_l",
+                        "display_name": "Left Iris & Catchlight",
+                        "type": "Part",
+                        "group": "Eyes",
+                        "parent_logical": "eye_l",
+                        "enabled": true,
+                        "zsort": -62,
+                        "z_index": 62,
+                        "transform": {
+                          "trans": [
+                            -84.0,
+                            -753.0,
+                            0.0
+                          ],
+                          "rot": [
+                            0.0,
+                            0.0,
+                            0.0
+                          ],
+                          "scale": [
+                            1.0,
+                            1.0
+                          ]
+                        },
+                        "pivot_canvas": {
+                          "x": 666.0,
+                          "y": 441.0
+                        },
+                        "pivot_local": {
+                          "x": 0.481481,
+                          "y": 0.453488
+                        },
+                        "bbox": {
+                          "x": 627,
+                          "y": 402,
+                          "width": 81,
+                          "height": 86
+                        },
+                        "texture": "layers/iris_l.png",
+                        "opacity": 1.0,
+                        "blend_mode": "Normal",
+                        "mesh": {
+                          "cols": 6,
+                          "rows": 6,
+                          "origin": [
+                            -39.0,
+                            -39.0
+                          ]
+                        },
+                        "parallax": {
+                          "yaw_x": 0.55,
+                          "yaw_y": 0.03,
+                          "pitch_x": 0.02,
+                          "pitch_y": 0.55,
+                          "depth_z": 0.55
+                        },
+                        "masks": [
+                          {
+                            "source": 2110,
+                            "source_name": "eye_white_l",
+                            "mode": "Mask"
+                          }
+                        ],
+                        "mask_threshold": 0.5,
+                        "children": []
+                      },
+                      {
+                        "uuid": 2150,
+                        "name": "eyelid_lower_l",
+                        "display_name": "Left Lower Eyelid Line",
+                        "type": "Part",
+                        "group": "Eyes",
+                        "parent_logical": "eye_l",
+                        "enabled": true,
+                        "zsort": -64,
+                        "z_index": 64,
+                        "transform": {
+                          "trans": [
+                            -93.0,
+                            -705.0,
+                            0.0
+                          ],
+                          "rot": [
+                            0.0,
+                            0.0,
+                            0.0
+                          ],
+                          "scale": [
+                            1.0,
+                            1.0
+                          ]
+                        },
+                        "pivot_canvas": {
+                          "x": 657.0,
+                          "y": 489.0
+                        },
+                        "pivot_local": {
+                          "x": 0.492537,
+                          "y": 0.416667
+                        },
+                        "bbox": {
+                          "x": 624,
+                          "y": 484,
+                          "width": 67,
+                          "height": 12
+                        },
+                        "texture": "layers/eyelid_lower_l.png",
+                        "opacity": 1.0,
+                        "blend_mode": "Normal",
+                        "mesh": {
+                          "cols": 8,
+                          "rows": 4,
+                          "origin": [
+                            -33.0,
+                            -5.0
+                          ]
+                        },
+                        "parallax": {
+                          "yaw_x": 0.52,
+                          "yaw_y": 0.03,
+                          "pitch_x": 0.02,
+                          "pitch_y": 0.52,
+                          "depth_z": 0.52
+                        },
+                        "masks": [],
+                        "mask_threshold": 0.0,
+                        "children": []
+                      },
+                      {
+                        "uuid": 2170,
+                        "name": "eyelash_upper_l",
+                        "display_name": "Left Upper Eyelash Arch",
+                        "type": "Part",
+                        "group": "Eyes",
+                        "parent_logical": "eye_l",
+                        "enabled": true,
+                        "zsort": -66,
+                        "z_index": 66,
+                        "transform": {
+                          "trans": [
+                            -93.0,
+                            -792.0,
+                            0.0
+                          ],
+                          "rot": [
+                            0.0,
+                            0.0,
+                            0.0
+                          ],
+                          "scale": [
+                            1.0,
+                            1.0
+                          ]
+                        },
+                        "pivot_canvas": {
+                          "x": 657.0,
+                          "y": 402.0
+                        },
+                        "pivot_local": {
+                          "x": 0.542254,
+                          "y": 0.225806
+                        },
+                        "bbox": {
+                          "x": 580,
+                          "y": 388,
+                          "width": 142,
+                          "height": 62
+                        },
+                        "texture": "layers/eyelash_upper_l.png",
+                        "opacity": 1.0,
+                        "blend_mode": "Normal",
+                        "mesh": {
+                          "cols": 10,
+                          "rows": 6,
+                          "origin": [
+                            -77.0,
+                            -14.0
+                          ]
+                        },
+                        "parallax": {
+                          "yaw_x": 0.58,
+                          "yaw_y": 0.03,
+                          "pitch_x": 0.02,
+                          "pitch_y": 0.58,
+                          "depth_z": 0.58
+                        },
+                        "masks": [],
+                        "mask_threshold": 0.0,
+                        "children": []
+                      }
+                    ]
+                  },
+                  {
+                    "uuid": 1050,
+                    "name": "Eye_r",
+                    "type": "Node",
+                    "enabled": true,
+                    "zsort": 0,
+                    "transform": {
+                      "trans": [
+                        0.0,
+                        0.0,
+                        0.0
+                      ],
+                      "rot": [
+                        0.0,
+                        0.0,
+                        0.0
+                      ],
+                      "scale": [
+                        1.0,
+                        1.0
+                      ]
+                    },
+                    "children": [
+                      {
+                        "uuid": 2120,
+                        "name": "eye_white_r",
+                        "display_name": "Right Eye Sclera (Mask)",
+                        "type": "Part",
+                        "group": "Eyes",
+                        "parent_logical": "eye_r",
+                        "enabled": true,
+                        "zsort": -61,
+                        "z_index": 61,
+                        "transform": {
+                          "trans": [
+                            153.0,
+                            -735.0,
+                            0.0
+                          ],
+                          "rot": [
+                            0.0,
+                            0.0,
+                            0.0
+                          ],
+                          "scale": [
+                            1.0,
+                            1.0
+                          ]
+                        },
+                        "pivot_canvas": {
+                          "x": 903.0,
+                          "y": 459.0
+                        },
+                        "pivot_local": {
+                          "x": 0.472868,
+                          "y": 0.457447
+                        },
+                        "bbox": {
+                          "x": 842,
+                          "y": 416,
+                          "width": 129,
+                          "height": 94
+                        },
+                        "texture": "layers/eye_white_r.png",
+                        "opacity": 1.0,
+                        "blend_mode": "Normal",
+                        "mesh": {
+                          "cols": 8,
+                          "rows": 6,
+                          "origin": [
+                            -61.0,
+                            -43.0
+                          ]
+                        },
+                        "parallax": {
+                          "yaw_x": 0.48,
+                          "yaw_y": -0.03,
+                          "pitch_x": -0.02,
+                          "pitch_y": 0.48,
+                          "depth_z": 0.48
+                        },
+                        "masks": [],
+                        "mask_threshold": 0.0,
+                        "children": []
+                      },
+                      {
+                        "uuid": 2140,
+                        "name": "iris_r",
+                        "display_name": "Right Iris & Catchlight",
+                        "type": "Part",
+                        "group": "Eyes",
+                        "parent_logical": "eye_r",
+                        "enabled": true,
+                        "zsort": -63,
+                        "z_index": 63,
+                        "transform": {
+                          "trans": [
+                            144.0,
+                            -735.0,
+                            0.0
+                          ],
+                          "rot": [
+                            0.0,
+                            0.0,
+                            0.0
+                          ],
+                          "scale": [
+                            1.0,
+                            1.0
+                          ]
+                        },
+                        "pivot_canvas": {
+                          "x": 894.0,
+                          "y": 459.0
+                        },
+                        "pivot_local": {
+                          "x": 0.481481,
+                          "y": 0.453488
+                        },
+                        "bbox": {
+                          "x": 855,
+                          "y": 420,
+                          "width": 81,
+                          "height": 86
+                        },
+                        "texture": "layers/iris_r.png",
+                        "opacity": 1.0,
+                        "blend_mode": "Normal",
+                        "mesh": {
+                          "cols": 6,
+                          "rows": 6,
+                          "origin": [
+                            -39.0,
+                            -39.0
+                          ]
+                        },
+                        "parallax": {
+                          "yaw_x": 0.55,
+                          "yaw_y": -0.03,
+                          "pitch_x": -0.02,
+                          "pitch_y": 0.55,
+                          "depth_z": 0.55
+                        },
+                        "masks": [
+                          {
+                            "source": 2120,
+                            "source_name": "eye_white_r",
+                            "mode": "Mask"
+                          }
+                        ],
+                        "mask_threshold": 0.5,
+                        "children": []
+                      },
+                      {
+                        "uuid": 2160,
+                        "name": "eyelid_lower_r",
+                        "display_name": "Right Lower Eyelid Line",
+                        "type": "Part",
+                        "group": "Eyes",
+                        "parent_logical": "eye_r",
+                        "enabled": true,
+                        "zsort": -65,
+                        "z_index": 65,
+                        "transform": {
+                          "trans": [
+                            156.0,
+                            -687.0,
+                            0.0
+                          ],
+                          "rot": [
+                            0.0,
+                            0.0,
+                            0.0
+                          ],
+                          "scale": [
+                            1.0,
+                            1.0
+                          ]
+                        },
+                        "pivot_canvas": {
+                          "x": 906.0,
+                          "y": 507.0
+                        },
+                        "pivot_local": {
+                          "x": 0.537313,
+                          "y": 0.666667
+                        },
+                        "bbox": {
+                          "x": 870,
+                          "y": 499,
+                          "width": 67,
+                          "height": 12
+                        },
+                        "texture": "layers/eyelid_lower_r.png",
+                        "opacity": 1.0,
+                        "blend_mode": "Normal",
+                        "mesh": {
+                          "cols": 8,
+                          "rows": 4,
+                          "origin": [
+                            -36.0,
+                            -8.0
+                          ]
+                        },
+                        "parallax": {
+                          "yaw_x": 0.52,
+                          "yaw_y": -0.03,
+                          "pitch_x": -0.02,
+                          "pitch_y": 0.52,
+                          "depth_z": 0.52
+                        },
+                        "masks": [],
+                        "mask_threshold": 0.0,
+                        "children": []
+                      },
+                      {
+                        "uuid": 2180,
+                        "name": "eyelash_upper_r",
+                        "display_name": "Right Upper Eyelash Arch",
+                        "type": "Part",
+                        "group": "Eyes",
+                        "parent_logical": "eye_r",
+                        "enabled": true,
+                        "zsort": -67,
+                        "z_index": 67,
+                        "transform": {
+                          "trans": [
+                            153.0,
+                            -777.0,
+                            0.0
+                          ],
+                          "rot": [
+                            0.0,
+                            0.0,
+                            0.0
+                          ],
+                          "scale": [
+                            1.0,
+                            1.0
+                          ]
+                        },
+                        "pivot_canvas": {
+                          "x": 903.0,
+                          "y": 417.0
+                        },
+                        "pivot_local": {
+                          "x": 0.432432,
+                          "y": 0.233333
+                        },
+                        "bbox": {
+                          "x": 839,
+                          "y": 403,
+                          "width": 148,
+                          "height": 60
+                        },
+                        "texture": "layers/eyelash_upper_r.png",
+                        "opacity": 1.0,
+                        "blend_mode": "Normal",
+                        "mesh": {
+                          "cols": 10,
+                          "rows": 6,
+                          "origin": [
+                            -64.0,
+                            -14.0
+                          ]
+                        },
+                        "parallax": {
+                          "yaw_x": 0.58,
+                          "yaw_y": -0.03,
+                          "pitch_x": -0.02,
+                          "pitch_y": 0.58,
+                          "depth_z": 0.58
+                        },
+                        "masks": [],
+                        "mask_threshold": 0.0,
+                        "children": []
+                      }
+                    ]
+                  },
+                  {
+                    "uuid": 1060,
+                    "name": "Mouth",
+                    "type": "Node",
+                    "enabled": true,
+                    "zsort": 0,
+                    "transform": {
+                      "trans": [
+                        0.0,
+                        0.0,
+                        0.0
+                      ],
+                      "rot": [
+                        0.0,
+                        0.0,
+                        0.0
+                      ],
+                      "scale": [
+                        1.0,
+                        1.0
+                      ]
+                    },
+                    "children": [
+                      {
+                        "uuid": 2210,
+                        "name": "mouth_inside",
+                        "display_name": "Mouth Interior Cavity",
+                        "type": "Part",
+                        "group": "Mouth",
+                        "parent_logical": "head",
+                        "enabled": true,
+                        "zsort": -72,
+                        "z_index": 72,
+                        "transform": {
+                          "trans": [
+                            15.0,
+                            -582.0,
+                            0.0
+                          ],
+                          "rot": [
+                            0.0,
+                            0.0,
+                            0.0
+                          ],
+                          "scale": [
+                            1.0,
+                            1.0
+                          ]
+                        },
+                        "pivot_canvas": {
+                          "x": 765.0,
+                          "y": 612.0
+                        },
+                        "pivot_local": {
+                          "x": 0.473684,
+                          "y": 0.238095
+                        },
+                        "bbox": {
+                          "x": 738,
+                          "y": 602,
+                          "width": 57,
+                          "height": 42
+                        },
+                        "texture": "layers/mouth_inside.png",
+                        "opacity": 0.0,
+                        "blend_mode": "Normal",
+                        "mesh": {
+                          "cols": 6,
+                          "rows": 6,
+                          "origin": [
+                            -27.0,
+                            -10.0
+                          ]
+                        },
+                        "parallax": {
+                          "yaw_x": 0.58,
+                          "yaw_y": 0.0,
+                          "pitch_x": 0.0,
+                          "pitch_y": 0.58,
+                          "depth_z": 0.58
+                        },
+                        "masks": [],
+                        "mask_threshold": 0.0,
+                        "children": []
+                      },
+                      {
+                        "uuid": 2220,
+                        "name": "mouth_lower_lip",
+                        "display_name": "Lower Lip & Chin Transition",
+                        "type": "Part",
+                        "group": "Mouth",
+                        "parent_logical": "head",
+                        "enabled": true,
+                        "zsort": -73,
+                        "z_index": 73,
+                        "transform": {
+                          "trans": [
+                            15.0,
+                            -582.0,
+                            0.0
+                          ],
+                          "rot": [
+                            0.0,
+                            0.0,
+                            0.0
+                          ],
+                          "scale": [
+                            1.0,
+                            1.0
+                          ]
+                        },
+                        "pivot_canvas": {
+                          "x": 765.0,
+                          "y": 612.0
+                        },
+                        "pivot_local": {
+                          "x": 0.487805,
+                          "y": 0.285714
+                        },
+                        "bbox": {
+                          "x": 745,
+                          "y": 608,
+                          "width": 41,
+                          "height": 14
+                        },
+                        "texture": "layers/mouth_lower_lip.png",
+                        "opacity": 1.0,
+                        "blend_mode": "Normal",
+                        "mesh": {
+                          "cols": 8,
+                          "rows": 4,
+                          "origin": [
+                            -20.0,
+                            -4.0
+                          ]
+                        },
+                        "parallax": {
+                          "yaw_x": 0.62,
+                          "yaw_y": 0.0,
+                          "pitch_x": 0.0,
+                          "pitch_y": 0.62,
+                          "depth_z": 0.62
+                        },
+                        "masks": [],
+                        "mask_threshold": 0.0,
+                        "children": []
+                      },
+                      {
+                        "uuid": 2230,
+                        "name": "mouth_upper_lip",
+                        "display_name": "Upper Lip & Neutral Mouth Line",
+                        "type": "Part",
+                        "group": "Mouth",
+                        "parent_logical": "head",
+                        "enabled": true,
+                        "zsort": -74,
+                        "z_index": 74,
+                        "transform": {
+                          "trans": [
+                            15.0,
+                            -591.0,
+                            0.0
+                          ],
+                          "rot": [
+                            0.0,
+                            0.0,
+                            0.0
+                          ],
+                          "scale": [
+                            1.0,
+                            1.0
+                          ]
+                        },
+                        "pivot_canvas": {
+                          "x": 765.0,
+                          "y": 603.0
+                        },
+                        "pivot_local": {
+                          "x": 0.489796,
+                          "y": 0.333333
+                        },
+                        "bbox": {
+                          "x": 741,
+                          "y": 597,
+                          "width": 49,
+                          "height": 18
+                        },
+                        "texture": "layers/mouth_upper_lip.png",
+                        "opacity": 1.0,
+                        "blend_mode": "Normal",
+                        "mesh": {
+                          "cols": 8,
+                          "rows": 4,
+                          "origin": [
+                            -24.0,
+                            -6.0
+                          ]
+                        },
+                        "parallax": {
+                          "yaw_x": 0.64,
+                          "yaw_y": 0.0,
+                          "pitch_x": 0.0,
+                          "pitch_y": 0.64,
+                          "depth_z": 0.64
+                        },
+                        "masks": [],
+                        "mask_threshold": 0.0,
+                        "children": []
+                      }
+                    ]
+                  },
+                  {
+                    "uuid": 2010,
+                    "name": "bg_hair_back",
+                    "display_name": "Back Hair Curtain",
+                    "type": "Part",
+                    "group": "Hair",
+                    "parent_logical": "head",
+                    "enabled": true,
+                    "zsort": -10,
+                    "z_index": 10,
+                    "transform": {
+                      "trans": [
+                        24.0,
+                        -1002.0,
+                        0.0
+                      ],
+                      "rot": [
+                        0.0,
+                        0.0,
+                        0.0
+                      ],
+                      "scale": [
+                        1.0,
+                        1.0
+                      ]
+                    },
+                    "pivot_canvas": {
+                      "x": 774.0,
+                      "y": 192.0
+                    },
+                    "pivot_local": {
+                      "x": 0.449165,
+                      "y": 0.080537
+                    },
+                    "bbox": {
+                      "x": 182,
+                      "y": 0,
+                      "width": 1318,
+                      "height": 2384
+                    },
+                    "texture": "layers/bg_hair_back.png",
+                    "opacity": 1.0,
+                    "blend_mode": "Normal",
+                    "mesh": {
+                      "cols": 10,
+                      "rows": 16,
+                      "origin": [
+                        -592.0,
+                        -192.0
+                      ]
+                    },
+                    "parallax": {
+                      "yaw_x": -0.45,
+                      "yaw_y": 0.0,
+                      "pitch_x": 0.0,
+                      "pitch_y": -0.45,
+                      "depth_z": -0.45
+                    },
+                    "masks": [],
+                    "mask_threshold": 0.0,
+                    "children": [],
+                    "simple_physics": {
+                      "enabled": true,
+                      "model_type": "Pendulum",
+                      "joints": 5,
+                      "stiffness": 0.32,
+                      "damping": 0.86,
+                      "gravity": 1.0,
+                      "wind_weight": 0.65,
+                      "length_px": 2384
+                    }
+                  },
+                  {
+                    "uuid": 2060,
+                    "name": "ear_l",
+                    "display_name": "Left Ear",
+                    "type": "Part",
+                    "group": "Head",
+                    "parent_logical": "head",
+                    "enabled": true,
+                    "zsort": -45,
+                    "z_index": 45,
+                    "transform": {
+                      "trans": [
+                        -180.0,
+                        -726.0,
+                        0.0
+                      ],
+                      "rot": [
+                        0.0,
+                        0.0,
+                        0.0
+                      ],
+                      "scale": [
+                        1.0,
+                        1.0
+                      ]
+                    },
+                    "pivot_canvas": {
+                      "x": 570.0,
+                      "y": 468.0
+                    },
+                    "pivot_local": {
+                      "x": 0.765217,
+                      "y": 0.548673
+                    },
+                    "bbox": {
+                      "x": 482,
+                      "y": 406,
+                      "width": 115,
+                      "height": 113
+                    },
+                    "texture": "layers/ear_l.png",
+                    "opacity": 1.0,
+                    "blend_mode": "Normal",
+                    "mesh": {
+                      "cols": 4,
+                      "rows": 6,
+                      "origin": [
+                        -88.0,
+                        -62.0
+                      ]
+                    },
+                    "parallax": {
+                      "yaw_x": -0.22,
+                      "yaw_y": 0.03,
+                      "pitch_x": 0.02,
+                      "pitch_y": -0.18,
+                      "depth_z": -0.22
+                    },
+                    "masks": [],
+                    "mask_threshold": 0.0,
+                    "children": []
+                  },
+                  {
+                    "uuid": 2070,
+                    "name": "ear_r",
+                    "display_name": "Right Ear",
+                    "type": "Part",
+                    "group": "Head",
+                    "parent_logical": "head",
+                    "enabled": true,
+                    "zsort": -46,
+                    "z_index": 46,
+                    "transform": {
+                      "trans": [
+                        228.0,
+                        -708.0,
+                        0.0
+                      ],
+                      "rot": [
+                        0.0,
+                        0.0,
+                        0.0
+                      ],
+                      "scale": [
+                        1.0,
+                        1.0
+                      ]
+                    },
+                    "pivot_canvas": {
+                      "x": 978.0,
+                      "y": 486.0
+                    },
+                    "pivot_local": {
+                      "x": 0.243478,
+                      "y": 0.594595
+                    },
+                    "bbox": {
+                      "x": 950,
+                      "y": 420,
+                      "width": 115,
+                      "height": 111
+                    },
+                    "texture": "layers/ear_r.png",
+                    "opacity": 1.0,
+                    "blend_mode": "Normal",
+                    "mesh": {
+                      "cols": 4,
+                      "rows": 6,
+                      "origin": [
+                        -28.0,
+                        -66.0
+                      ]
+                    },
+                    "parallax": {
+                      "yaw_x": -0.22,
+                      "yaw_y": -0.03,
+                      "pitch_x": -0.02,
+                      "pitch_y": -0.18,
+                      "depth_z": -0.22
+                    },
+                    "masks": [],
+                    "mask_threshold": 0.0,
+                    "children": []
+                  },
+                  {
+                    "uuid": 2090,
+                    "name": "blush_overlay",
+                    "display_name": "Cheek Blush Overlay",
+                    "type": "Part",
+                    "group": "Head",
+                    "parent_logical": "head",
+                    "enabled": true,
+                    "zsort": -55,
+                    "z_index": 55,
+                    "transform": {
+                      "trans": [
+                        24.0,
+                        -669.0,
+                        0.0
+                      ],
+                      "rot": [
+                        0.0,
+                        0.0,
+                        0.0
+                      ],
+                      "scale": [
+                        1.0,
+                        1.0
+                      ]
+                    },
+                    "pivot_canvas": {
+                      "x": 774.0,
+                      "y": 525.0
+                    },
+                    "pivot_local": {
+                      "x": 0.49866,
+                      "y": 0.505376
+                    },
+                    "bbox": {
+                      "x": 588,
+                      "y": 478,
+                      "width": 373,
+                      "height": 93
+                    },
+                    "texture": "layers/blush_overlay.png",
+                    "opacity": 0.0,
+                    "blend_mode": "Normal",
+                    "mesh": {
+                      "cols": 8,
+                      "rows": 4,
+                      "origin": [
+                        -186.0,
+                        -47.0
+                      ]
+                    },
+                    "parallax": {
+                      "yaw_x": 0.42,
+                      "yaw_y": 0.0,
+                      "pitch_x": 0.0,
+                      "pitch_y": 0.38,
+                      "depth_z": 0.38
+                    },
+                    "masks": [],
+                    "mask_threshold": 0.0,
+                    "children": []
+                  },
+                  {
+                    "uuid": 2100,
+                    "name": "nose",
+                    "display_name": "Nose Line & Shadow",
+                    "type": "Part",
+                    "group": "Head",
+                    "parent_logical": "head",
+                    "enabled": true,
+                    "zsort": -58,
+                    "z_index": 58,
+                    "transform": {
+                      "trans": [
+                        18.0,
+                        -657.0,
+                        0.0
+                      ],
+                      "rot": [
+                        0.0,
+                        0.0,
+                        0.0
+                      ],
+                      "scale": [
+                        1.0,
+                        1.0
+                      ]
+                    },
+                    "pivot_canvas": {
+                      "x": 768.0,
+                      "y": 537.0
+                    },
+                    "pivot_local": {
+                      "x": 0.32,
+                      "y": 0.52809
+                    },
+                    "bbox": {
+                      "x": 760,
+                      "y": 490,
+                      "width": 25,
+                      "height": 89
+                    },
+                    "texture": "layers/nose.png",
+                    "opacity": 1.0,
+                    "blend_mode": "Normal",
+                    "mesh": {
+                      "cols": 4,
+                      "rows": 6,
+                      "origin": [
+                        -8.0,
+                        -47.0
+                      ]
+                    },
+                    "parallax": {
+                      "yaw_x": 0.75,
+                      "yaw_y": 0.0,
+                      "pitch_x": 0.0,
+                      "pitch_y": 0.72,
+                      "depth_z": 0.75
+                    },
+                    "masks": [],
+                    "mask_threshold": 0.0,
+                    "children": []
+                  },
+                  {
+                    "uuid": 2190,
+                    "name": "eyebrow_l",
+                    "display_name": "Left Eyebrow",
+                    "type": "Part",
+                    "group": "Head",
+                    "parent_logical": "head",
+                    "enabled": true,
+                    "zsort": -70,
+                    "z_index": 70,
+                    "transform": {
+                      "trans": [
+                        -84.0,
+                        -807.0,
+                        0.0
+                      ],
+                      "rot": [
+                        0.0,
+                        0.0,
+                        0.0
+                      ],
+                      "scale": [
+                        1.0,
+                        1.0
+                      ]
+                    },
+                    "pivot_canvas": {
+                      "x": 666.0,
+                      "y": 387.0
+                    },
+                    "pivot_local": {
+                      "x": 0.510791,
+                      "y": 0.4375
+                    },
+                    "bbox": {
+                      "x": 595,
+                      "y": 373,
+                      "width": 139,
+                      "height": 32
+                    },
+                    "texture": "layers/eyebrow_l.png",
+                    "opacity": 1.0,
+                    "blend_mode": "Normal",
+                    "mesh": {
+                      "cols": 8,
+                      "rows": 4,
+                      "origin": [
+                        -71.0,
+                        -14.0
+                      ]
+                    },
+                    "parallax": {
+                      "yaw_x": 0.54,
+                      "yaw_y": 0.02,
+                      "pitch_x": 0.01,
+                      "pitch_y": 0.54,
+                      "depth_z": 0.54
+                    },
+                    "masks": [],
+                    "mask_threshold": 0.0,
+                    "children": []
+                  },
+                  {
+                    "uuid": 2200,
+                    "name": "eyebrow_r",
+                    "display_name": "Right Eyebrow",
+                    "type": "Part",
+                    "group": "Head",
+                    "parent_logical": "head",
+                    "enabled": true,
+                    "zsort": -71,
+                    "z_index": 71,
+                    "transform": {
+                      "trans": [
+                        144.0,
+                        -789.0,
+                        0.0
+                      ],
+                      "rot": [
+                        0.0,
+                        0.0,
+                        0.0
+                      ],
+                      "scale": [
+                        1.0,
+                        1.0
+                      ]
+                    },
+                    "pivot_canvas": {
+                      "x": 894.0,
+                      "y": 405.0
+                    },
+                    "pivot_local": {
+                      "x": 0.486301,
+                      "y": 0.529412
+                    },
+                    "bbox": {
+                      "x": 823,
+                      "y": 396,
+                      "width": 146,
+                      "height": 17
+                    },
+                    "texture": "layers/eyebrow_r.png",
+                    "opacity": 1.0,
+                    "blend_mode": "Normal",
+                    "mesh": {
+                      "cols": 8,
+                      "rows": 4,
+                      "origin": [
+                        -71.0,
+                        -9.0
+                      ]
+                    },
+                    "parallax": {
+                      "yaw_x": 0.54,
+                      "yaw_y": -0.02,
+                      "pitch_x": -0.01,
+                      "pitch_y": 0.54,
+                      "depth_z": 0.54
+                    },
+                    "masks": [],
+                    "mask_threshold": 0.0,
+                    "children": []
+                  },
+                  {
+                    "uuid": 2240,
+                    "name": "hair_sidelock_l",
+                    "display_name": "Left Cheek-Framing Sidelock",
+                    "type": "Part",
+                    "group": "Hair",
+                    "parent_logical": "head",
+                    "enabled": true,
+                    "zsort": -80,
+                    "z_index": 80,
+                    "transform": {
+                      "trans": [
+                        -204.0,
+                        -798.0,
+                        0.0
+                      ],
+                      "rot": [
+                        0.0,
+                        0.0,
+                        0.0
+                      ],
+                      "scale": [
+                        1.0,
+                        1.0
+                      ]
+                    },
+                    "pivot_canvas": {
+                      "x": 546.0,
+                      "y": 396.0
+                    },
+                    "pivot_local": {
+                      "x": 0.758065,
+                      "y": 0.023256
+                    },
+                    "bbox": {
+                      "x": 452,
+                      "y": 369,
+                      "width": 124,
+                      "height": 1161
+                    },
+                    "texture": "layers/hair_sidelock_l.png",
+                    "opacity": 1.0,
+                    "blend_mode": "Normal",
+                    "mesh": {
+                      "cols": 6,
+                      "rows": 16,
+                      "origin": [
+                        -94.0,
+                        -27.0
+                      ]
+                    },
+                    "parallax": {
+                      "yaw_x": 0.34,
+                      "yaw_y": 0.02,
+                      "pitch_x": 0.0,
+                      "pitch_y": 0.3,
+                      "depth_z": 0.34
+                    },
+                    "masks": [],
+                    "mask_threshold": 0.0,
+                    "children": [],
+                    "simple_physics": {
+                      "enabled": true,
+                      "model_type": "Pendulum",
+                      "joints": 5,
+                      "stiffness": 0.42,
+                      "damping": 0.84,
+                      "gravity": 1.0,
+                      "wind_weight": 0.9,
+                      "length_px": 1161
+                    }
+                  },
+                  {
+                    "uuid": 2250,
+                    "name": "hair_sidelock_r",
+                    "display_name": "Right Cheek-Framing Sidelock",
+                    "type": "Part",
+                    "group": "Hair",
+                    "parent_logical": "head",
+                    "enabled": true,
+                    "zsort": -81,
+                    "z_index": 81,
+                    "transform": {
+                      "trans": [
+                        261.0,
+                        -786.0,
+                        0.0
+                      ],
+                      "rot": [
+                        0.0,
+                        0.0,
+                        0.0
+                      ],
+                      "scale": [
+                        1.0,
+                        1.0
+                      ]
+                    },
+                    "pivot_canvas": {
+                      "x": 1011.0,
+                      "y": 408.0
+                    },
+                    "pivot_local": {
+                      "x": 0.333333,
+                      "y": 0.023438
+                    },
+                    "bbox": {
+                      "x": 980,
+                      "y": 381,
+                      "width": 93,
+                      "height": 1152
+                    },
+                    "texture": "layers/hair_sidelock_r.png",
+                    "opacity": 1.0,
+                    "blend_mode": "Normal",
+                    "mesh": {
+                      "cols": 6,
+                      "rows": 16,
+                      "origin": [
+                        -31.0,
+                        -27.0
+                      ]
+                    },
+                    "parallax": {
+                      "yaw_x": 0.34,
+                      "yaw_y": -0.02,
+                      "pitch_x": 0.0,
+                      "pitch_y": 0.3,
+                      "depth_z": 0.34
+                    },
+                    "masks": [],
+                    "mask_threshold": 0.0,
+                    "children": [],
+                    "simple_physics": {
+                      "enabled": true,
+                      "model_type": "Pendulum",
+                      "joints": 5,
+                      "stiffness": 0.42,
+                      "damping": 0.84,
+                      "gravity": 1.0,
+                      "wind_weight": 0.9,
+                      "length_px": 1152
+                    }
+                  },
+                  {
+                    "uuid": 2260,
+                    "name": "hair_bangs_l",
+                    "display_name": "Left Side Bangs & Crown Curve",
+                    "type": "Part",
+                    "group": "Hair",
+                    "parent_logical": "head",
+                    "enabled": true,
+                    "zsort": -85,
+                    "z_index": 85,
+                    "transform": {
+                      "trans": [
+                        -102.0,
+                        -1110.0,
+                        0.0
+                      ],
+                      "rot": [
+                        0.0,
+                        0.0,
+                        0.0
+                      ],
+                      "scale": [
+                        1.0,
+                        1.0
+                      ]
+                    },
+                    "pivot_canvas": {
+                      "x": 648.0,
+                      "y": 84.0
+                    },
+                    "pivot_local": {
+                      "x": 0.614719,
+                      "y": 0.19222
+                    },
+                    "bbox": {
+                      "x": 364,
+                      "y": 0,
+                      "width": 462,
+                      "height": 437
+                    },
+                    "texture": "layers/hair_bangs_l.png",
+                    "opacity": 1.0,
+                    "blend_mode": "Normal",
+                    "mesh": {
+                      "cols": 8,
+                      "rows": 10,
+                      "origin": [
+                        -284.0,
+                        -84.0
+                      ]
+                    },
+                    "parallax": {
+                      "yaw_x": 0.28,
+                      "yaw_y": 0.02,
+                      "pitch_x": 0.0,
+                      "pitch_y": 0.28,
+                      "depth_z": 0.3
+                    },
+                    "masks": [],
+                    "mask_threshold": 0.0,
+                    "children": [],
+                    "simple_physics": {
+                      "enabled": true,
+                      "model_type": "Pendulum",
+                      "joints": 3,
+                      "stiffness": 0.62,
+                      "damping": 0.82,
+                      "gravity": 0.75,
+                      "wind_weight": 0.55,
+                      "length_px": 437
+                    }
+                  },
+                  {
+                    "uuid": 2270,
+                    "name": "hair_bangs_r",
+                    "display_name": "Right Side Bangs & Crown Curve",
+                    "type": "Part",
+                    "group": "Hair",
+                    "parent_logical": "head",
+                    "enabled": true,
+                    "zsort": -86,
+                    "z_index": 86,
+                    "transform": {
+                      "trans": [
+                        162.0,
+                        -1110.0,
+                        0.0
+                      ],
+                      "rot": [
+                        0.0,
+                        0.0,
+                        0.0
+                      ],
+                      "scale": [
+                        1.0,
+                        1.0
+                      ]
+                    },
+                    "pivot_canvas": {
+                      "x": 912.0,
+                      "y": 84.0
+                    },
+                    "pivot_local": {
+                      "x": 0.393805,
+                      "y": 0.167665
+                    },
+                    "bbox": {
+                      "x": 734,
+                      "y": 0,
+                      "width": 452,
+                      "height": 501
+                    },
+                    "texture": "layers/hair_bangs_r.png",
+                    "opacity": 1.0,
+                    "blend_mode": "Normal",
+                    "mesh": {
+                      "cols": 8,
+                      "rows": 10,
+                      "origin": [
+                        -178.0,
+                        -84.0
+                      ]
+                    },
+                    "parallax": {
+                      "yaw_x": 0.28,
+                      "yaw_y": -0.02,
+                      "pitch_x": 0.0,
+                      "pitch_y": 0.28,
+                      "depth_z": 0.3
+                    },
+                    "masks": [],
+                    "mask_threshold": 0.0,
+                    "children": [],
+                    "simple_physics": {
+                      "enabled": true,
+                      "model_type": "Pendulum",
+                      "joints": 3,
+                      "stiffness": 0.62,
+                      "damping": 0.82,
+                      "gravity": 0.75,
+                      "wind_weight": 0.55,
+                      "length_px": 501
+                    }
+                  },
+                  {
+                    "uuid": 2280,
+                    "name": "hair_bangs_center",
+                    "display_name": "Center Straight Wispy Bangs",
+                    "type": "Part",
+                    "group": "Hair",
+                    "parent_logical": "head",
+                    "enabled": true,
+                    "zsort": -88,
+                    "z_index": 88,
+                    "transform": {
+                      "trans": [
+                        30.0,
+                        -1086.0,
+                        0.0
+                      ],
+                      "rot": [
+                        0.0,
+                        0.0,
+                        0.0
+                      ],
+                      "scale": [
+                        1.0,
+                        1.0
+                      ]
+                    },
+                    "pivot_canvas": {
+                      "x": 780.0,
+                      "y": 108.0
+                    },
+                    "pivot_local": {
+                      "x": 0.497619,
+                      "y": 0.08547
+                    },
+                    "bbox": {
+                      "x": 571,
+                      "y": 78,
+                      "width": 420,
+                      "height": 351
+                    },
+                    "texture": "layers/hair_bangs_center.png",
+                    "opacity": 1.0,
+                    "blend_mode": "Normal",
+                    "mesh": {
+                      "cols": 10,
+                      "rows": 10,
+                      "origin": [
+                        -209.0,
+                        -30.0
+                      ]
+                    },
+                    "parallax": {
+                      "yaw_x": 0.42,
+                      "yaw_y": 0.0,
+                      "pitch_x": 0.0,
+                      "pitch_y": 0.42,
+                      "depth_z": 0.42
+                    },
+                    "masks": [],
+                    "mask_threshold": 0.0,
+                    "children": [],
+                    "simple_physics": {
+                      "enabled": true,
+                      "model_type": "Pendulum",
+                      "joints": 3,
+                      "stiffness": 0.68,
+                      "damping": 0.84,
+                      "gravity": 0.7,
+                      "wind_weight": 0.5,
+                      "length_px": 351
+                    }
+                  }
+                ]
+              },
+              {
+                "uuid": 2080,
+                "name": "head_base",
+                "display_name": "Head & Face Base Skin",
+                "type": "Part",
+                "group": "Head",
+                "parent_logical": "neck",
+                "enabled": true,
+                "zsort": -50,
+                "z_index": 50,
+                "transform": {
+                  "trans": [
+                    21.0,
+                    -528.0,
+                    0.0
+                  ],
+                  "rot": [
+                    0.0,
+                    0.0,
+                    0.0
+                  ],
+                  "scale": [
+                    1.0,
+                    1.0
+                  ]
+                },
+                "pivot_canvas": {
+                  "x": 771.0,
+                  "y": 666.0
+                },
+                "pivot_local": {
+                  "x": 0.498753,
+                  "y": 0.942623
+                },
+                "bbox": {
+                  "x": 571,
+                  "y": 206,
+                  "width": 401,
+                  "height": 488
+                },
+                "texture": "layers/head_base.png",
+                "opacity": 1.0,
+                "blend_mode": "Normal",
+                "mesh": {
+                  "cols": 12,
+                  "rows": 14,
+                  "origin": [
+                    -200.0,
+                    -460.0
+                  ]
+                },
+                "parallax": {
+                  "yaw_x": 0.16,
+                  "yaw_y": 0.0,
+                  "pitch_x": 0.0,
+                  "pitch_y": 0.14,
+                  "depth_z": 0.1
+                },
+                "masks": [],
+                "mask_threshold": 0.0,
+                "children": []
+              }
+            ]
+          },
+          {
+            "uuid": 2020,
+            "name": "arm_l",
+            "display_name": "Left Arm & Sleeve",
+            "type": "Part",
+            "group": "Body",
+            "parent_logical": "body",
+            "enabled": true,
+            "zsort": -20,
+            "z_index": 20,
+            "transform": {
+              "trans": [
+                -342.0,
+                -318.0,
+                0.0
+              ],
+              "rot": [
+                0.0,
+                0.0,
+                0.0
+              ],
+              "scale": [
+                1.0,
+                1.0
+              ]
+            },
+            "pivot_canvas": {
+              "x": 408.0,
+              "y": 876.0
+            },
+            "pivot_local": {
+              "x": 0.648571,
+              "y": 0.056769
+            },
+            "bbox": {
+              "x": 181,
+              "y": 785,
+              "width": 350,
+              "height": 1603
+            },
+            "texture": "layers/arm_l.png",
+            "opacity": 1.0,
+            "blend_mode": "Normal",
+            "mesh": {
+              "cols": 6,
+              "rows": 12,
+              "origin": [
+                -227.0,
+                -91.0
+              ]
+            },
+            "parallax": {
+              "yaw_x": -0.04,
+              "yaw_y": 0.01,
+              "pitch_x": 0.0,
+              "pitch_y": -0.04,
+              "depth_z": -0.12
+            },
+            "masks": [],
+            "mask_threshold": 0.0,
+            "children": []
+          },
+          {
+            "uuid": 2030,
+            "name": "arm_r",
+            "display_name": "Right Arm & Sleeve",
+            "type": "Part",
+            "group": "Body",
+            "parent_logical": "body",
+            "enabled": true,
+            "zsort": -21,
+            "z_index": 21,
+            "transform": {
+              "trans": [
+                384.0,
+                -294.0,
+                0.0
+              ],
+              "rot": [
+                0.0,
+                0.0,
+                0.0
+              ],
+              "scale": [
+                1.0,
+                1.0
+              ]
+            },
+            "pivot_canvas": {
+              "x": 1134.0,
+              "y": 900.0
+            },
+            "pivot_local": {
+              "x": 0.390572,
+              "y": 0.065913
+            },
+            "bbox": {
+              "x": 1018,
+              "y": 795,
+              "width": 297,
+              "height": 1593
+            },
+            "texture": "layers/arm_r.png",
+            "opacity": 1.0,
+            "blend_mode": "Normal",
+            "mesh": {
+              "cols": 6,
+              "rows": 12,
+              "origin": [
+                -116.0,
+                -105.0
+              ]
+            },
+            "parallax": {
+              "yaw_x": -0.04,
+              "yaw_y": -0.01,
+              "pitch_x": 0.0,
+              "pitch_y": -0.04,
+              "depth_z": -0.12
+            },
+            "masks": [],
+            "mask_threshold": 0.0,
+            "children": []
+          },
+          {
+            "uuid": 2050,
+            "name": "neck",
+            "display_name": "Neck",
+            "type": "Part",
+            "group": "Body",
+            "parent_logical": "body",
+            "enabled": true,
+            "zsort": -40,
+            "z_index": 40,
+            "transform": {
+              "trans": [
+                21.0,
+                -426.0,
+                0.0
+              ],
+              "rot": [
+                0.0,
+                0.0,
+                0.0
+              ],
+              "scale": [
+                1.0,
+                1.0
+              ]
+            },
+            "pivot_canvas": {
+              "x": 771.0,
+              "y": 768.0
+            },
+            "pivot_local": {
+              "x": 0.489933,
+              "y": 1.215827
+            },
+            "bbox": {
+              "x": 698,
+              "y": 599,
+              "width": 149,
+              "height": 139
+            },
+            "texture": "layers/neck.png",
+            "opacity": 1.0,
+            "blend_mode": "Normal",
+            "mesh": {
+              "cols": 6,
+              "rows": 8,
+              "origin": [
+                -73.0,
+                -169.0
+              ]
+            },
+            "parallax": {
+              "yaw_x": 0.08,
+              "yaw_y": 0.0,
+              "pitch_x": 0.0,
+              "pitch_y": 0.05,
+              "depth_z": 0.0
+            },
+            "masks": [],
+            "mask_threshold": 0.0,
+            "children": []
+          }
+        ]
+      },
+      {
+        "uuid": 2040,
+        "name": "body_torso",
+        "display_name": "Torso (White Shirt, Red Belt & Houndstooth Skirt)",
+        "type": "Part",
+        "group": "Body",
+        "parent_logical": "root",
+        "enabled": true,
+        "zsort": -30,
+        "z_index": 30,
+        "transform": {
+          "trans": [
+            18.0,
+            936.0,
+            0.0
+          ],
+          "rot": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "scale": [
+            1.0,
+            1.0
+          ]
+        },
+        "pivot_canvas": {
+          "x": 768.0,
+          "y": 2130.0
+        },
+        "pivot_local": {
+          "x": 0.502257,
+          "y": 0.848325
+        },
+        "bbox": {
+          "x": 323,
+          "y": 687,
+          "width": 886,
+          "height": 1701
+        },
+        "texture": "layers/body_torso.png",
+        "opacity": 1.0,
+        "blend_mode": "Normal",
+        "mesh": {
+          "cols": 10,
+          "rows": 14,
+          "origin": [
+            -445.0,
+            -1443.0
+          ]
+        },
+        "parallax": {
+          "yaw_x": 0.04,
+          "yaw_y": 0.0,
+          "pitch_x": 0.0,
+          "pitch_y": 0.04,
+          "depth_z": -0.05
+        },
+        "masks": [],
+        "mask_threshold": 0.0,
+        "children": []
+      }
+    ]
+  },
+  "parameters": [
+    {
+      "name": "Head::Yaw",
+      "uuid": 3001,
+      "is_vec2": false,
+      "min": [
+        -35.0
+      ],
+      "max": [
+        35.0
+      ],
+      "defaults": [
+        0.0
+      ],
+      "target_nodes": [
+        "bg_hair_back",
+        "arm_l",
+        "arm_r",
+        "body_torso",
+        "neck",
+        "ear_l",
+        "ear_r",
+        "head_base",
+        "blush_overlay",
+        "nose",
+        "eye_white_l",
+        "eye_white_r",
+        "iris_l",
+        "iris_r",
+        "eyelid_lower_l",
+        "eyelid_lower_r",
+        "eyelash_upper_l",
+        "eyelash_upper_r",
+        "eyebrow_l",
+        "eyebrow_r",
+        "mouth_inside",
+        "mouth_lower_lip",
+        "mouth_upper_lip",
+        "hair_sidelock_l",
+        "hair_sidelock_r",
+        "hair_bangs_l",
+        "hair_bangs_r",
+        "hair_bangs_center"
+      ]
+    },
+    {
+      "name": "Head::Pitch",
+      "uuid": 3002,
+      "is_vec2": false,
+      "min": [
+        -25.0
+      ],
+      "max": [
+        25.0
+      ],
+      "defaults": [
+        0.0
+      ],
+      "target_nodes": [
+        "bg_hair_back",
+        "arm_l",
+        "arm_r",
+        "body_torso",
+        "neck",
+        "ear_l",
+        "ear_r",
+        "head_base",
+        "blush_overlay",
+        "nose",
+        "eye_white_l",
+        "eye_white_r",
+        "iris_l",
+        "iris_r",
+        "eyelid_lower_l",
+        "eyelid_lower_r",
+        "eyelash_upper_l",
+        "eyelash_upper_r",
+        "eyebrow_l",
+        "eyebrow_r",
+        "mouth_inside",
+        "mouth_lower_lip",
+        "mouth_upper_lip",
+        "hair_sidelock_l",
+        "hair_sidelock_r",
+        "hair_bangs_l",
+        "hair_bangs_r",
+        "hair_bangs_center"
+      ]
+    },
+    {
+      "name": "Head::Roll",
+      "uuid": 3003,
+      "is_vec2": false,
+      "min": [
+        -25.0
+      ],
+      "max": [
+        25.0
+      ],
+      "defaults": [
+        0.0
+      ],
+      "target_nodes": [
+        "head",
+        "neck"
+      ]
+    },
+    {
+      "name": "Eye::Blink::L",
+      "uuid": 3010,
+      "is_vec2": false,
+      "min": [
+        0.0
+      ],
+      "max": [
+        1.0
+      ],
+      "defaults": [
+        0.0
+      ],
+      "target_nodes": [
+        "eye_white_l",
+        "eyelash_upper_l",
+        "eyelid_lower_l",
+        "iris_l"
+      ]
+    },
+    {
+      "name": "Eye::Blink::R",
+      "uuid": 3011,
+      "is_vec2": false,
+      "min": [
+        0.0
+      ],
+      "max": [
+        1.0
+      ],
+      "defaults": [
+        0.0
+      ],
+      "target_nodes": [
+        "eye_white_r",
+        "eyelash_upper_r",
+        "eyelid_lower_r",
+        "iris_r"
+      ]
+    },
+    {
+      "name": "Eye::Gaze",
+      "uuid": 3012,
+      "is_vec2": true,
+      "min": [
+        -1.0,
+        -1.0
+      ],
+      "max": [
+        1.0,
+        1.0
+      ],
+      "defaults": [
+        0.0,
+        0.0
+      ],
+      "target_nodes": [
+        "iris_l",
+        "iris_r"
+      ]
+    },
+    {
+      "name": "Mouth::Open",
+      "uuid": 3020,
+      "is_vec2": false,
+      "min": [
+        0.0
+      ],
+      "max": [
+        1.0
+      ],
+      "defaults": [
+        0.0
+      ],
+      "target_nodes": [
+        "mouth_inside",
+        "mouth_upper_lip",
+        "mouth_lower_lip"
+      ]
+    },
+    {
+      "name": "Mouth::Form",
+      "uuid": 3021,
+      "is_vec2": false,
+      "min": [
+        -1.0
+      ],
+      "max": [
+        1.0
+      ],
+      "defaults": [
+        0.0
+      ],
+      "target_nodes": [
+        "mouth_inside",
+        "mouth_upper_lip",
+        "mouth_lower_lip"
+      ]
+    },
+    {
+      "name": "Expression::Blush",
+      "uuid": 3030,
+      "is_vec2": false,
+      "min": [
+        0.0
+      ],
+      "max": [
+        1.0
+      ],
+      "defaults": [
+        0.0
+      ],
+      "target_nodes": [
+        "blush_overlay"
+      ]
+    },
+    {
+      "name": "Body::Breath",
+      "uuid": 3040,
+      "is_vec2": false,
+      "min": [
+        0.0
+      ],
+      "max": [
+        1.0
+      ],
+      "defaults": [
+        0.0
+      ],
+      "target_nodes": [
+        "body_torso",
+        "arm_l",
+        "arm_r",
+        "neck",
+        "bg_hair_back"
+      ]
+    }
+  ]
+}

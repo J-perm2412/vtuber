@@ -1,0 +1,2008 @@
+{
+  "schema_version": "1.0.0",
+  "character_style": "Mature Japanese Visual Novel (early 2010s aesthetic, 7-7.5 head proportion, slender V-line chin, cool almond eyes, jet-black/deep-navy straight hair with cheek-framing sidelocks)",
+  "laterality_convention": "viewer_space (_l = viewer left / smaller X; _r = viewer right / larger X)",
+  "pose_sign_convention": {
+    "yaw": "degrees [-35, 35]; negative = turn viewer-left (yaw_left), positive = turn viewer-right (yaw_right)",
+    "pitch": "degrees [-25, 25]; positive = look up (pitch_up), negative = look down",
+    "roll": "degrees [-25, 25]; positive = tilt clockwise on screen",
+    "parallax_formula": "dx_px = (yaw/30)*yaw_max_px*parallax.yaw_x + (pitch/20)*pitch_max_px*parallax.pitch_x; dy_px = (yaw/30)*yaw_max_px*parallax.yaw_y - (pitch/20)*pitch_max_px*parallax.pitch_y"
+  },
+  "parallax_amplitude_px": {
+    "yaw_max_px": 54,
+    "pitch_max_px": 38
+  },
+  "source_image": "assets/ref/sprite_shirt_front.png",
+  "source_image_info": {
+    "mode": "RGBA",
+    "has_real_transparency": false,
+    "alpha_min": 255,
+    "alpha_max": 255,
+    "exterior_bg_rgb": [
+      255,
+      255,
+      255
+    ],
+    "exterior_bg_hex": "#FFFFFF",
+    "matting_note": "Source PNG is RGBA with fully opaque alpha=255 over pure white #FFFFFF background. Exterior border-seeded flood-fill alpha matting + dark-hair foreground color decontamination is mandatory while protecting the interior white shirt (#FFFFFF)."
+  },
+  "source_size": {
+    "width": 250,
+    "height": 398
+  },
+  "upscale_factor": 6,
+  "canvas_size": {
+    "width": 1500,
+    "height": 2388
+  },
+  "palette": {
+    "skin_base": "#FFFBEA",
+    "skin_shadow": "#F5DBC0",
+    "skin_ear_shadow": "#DFCCC0",
+    "blush_rose": "#F5A8B0",
+    "nose_line": "#E7E3CB",
+    "mouth_line": "#CBC7B4",
+    "mouth_interior_dark": "#A64B58",
+    "mouth_interior_warm": "#E89CA4",
+    "hair_base": "#0B1021",
+    "hair_deep_shadow": "#060A11",
+    "hair_sampled_mid": "#171C33",
+    "hair_highlight": "#22407A",
+    "hair_highlight_sampled": "#5A6A92",
+    "eye_dark": "#15234A",
+    "eye_dark_sampled": "#0C0A20",
+    "eye_cyan_accent": "#4FD0E8",
+    "eye_cyan_sampled": "#719DB5",
+    "sclera_white": "#FBFBF3",
+    "sclera_shadow": "#A3A2BB",
+    "eyelash_dark": "#0C0A1A",
+    "shirt_white": "#FFFFFF",
+    "shirt_shadow": "#B6BAC6",
+    "shirt_collar": "#B4BAC8",
+    "belt_red_base": "#9D364F",
+    "belt_red_shadow": "#601E35",
+    "belt_buckle_gold": "#E1B59F",
+    "skirt_dark": "#1D2335",
+    "skirt_light": "#515769",
+    "rim_light_vfx": "#7A8CFF",
+    "chroma_key": "#00FF00"
+  },
+  "landmarks": {
+    "eye_l_center": {
+      "raw_px": {
+        "x": 109.5,
+        "y": 74.0
+      },
+      "norm": {
+        "x": 0.438,
+        "y": 0.18593
+      },
+      "canvas_px": {
+        "x": 657,
+        "y": 444
+      }
+    },
+    "eye_l_outer": {
+      "raw_px": {
+        "x": 100.0,
+        "y": 71.0
+      },
+      "norm": {
+        "x": 0.4,
+        "y": 0.178392
+      },
+      "canvas_px": {
+        "x": 600,
+        "y": 426
+      }
+    },
+    "eye_l_inner": {
+      "raw_px": {
+        "x": 119.0,
+        "y": 74.0
+      },
+      "norm": {
+        "x": 0.476,
+        "y": 0.18593
+      },
+      "canvas_px": {
+        "x": 714,
+        "y": 444
+      }
+    },
+    "eye_l_top": {
+      "raw_px": {
+        "x": 110.5,
+        "y": 66.5
+      },
+      "norm": {
+        "x": 0.442,
+        "y": 0.167085
+      },
+      "canvas_px": {
+        "x": 663,
+        "y": 399
+      }
+    },
+    "eye_l_bottom": {
+      "raw_px": {
+        "x": 109.5,
+        "y": 81.5
+      },
+      "norm": {
+        "x": 0.438,
+        "y": 0.204774
+      },
+      "canvas_px": {
+        "x": 657,
+        "y": 489
+      }
+    },
+    "iris_l_center": {
+      "raw_px": {
+        "x": 111.0,
+        "y": 73.5
+      },
+      "norm": {
+        "x": 0.444,
+        "y": 0.184673
+      },
+      "canvas_px": {
+        "x": 666,
+        "y": 441
+      }
+    },
+    "eye_r_center": {
+      "raw_px": {
+        "x": 150.5,
+        "y": 76.5
+      },
+      "norm": {
+        "x": 0.602,
+        "y": 0.192211
+      },
+      "canvas_px": {
+        "x": 903,
+        "y": 459
+      }
+    },
+    "eye_r_inner": {
+      "raw_px": {
+        "x": 141.0,
+        "y": 76.0
+      },
+      "norm": {
+        "x": 0.564,
+        "y": 0.190955
+      },
+      "canvas_px": {
+        "x": 846,
+        "y": 456
+      }
+    },
+    "eye_r_outer": {
+      "raw_px": {
+        "x": 161.0,
+        "y": 74.0
+      },
+      "norm": {
+        "x": 0.644,
+        "y": 0.18593
+      },
+      "canvas_px": {
+        "x": 966,
+        "y": 444
+      }
+    },
+    "eye_r_top": {
+      "raw_px": {
+        "x": 150.0,
+        "y": 69.0
+      },
+      "norm": {
+        "x": 0.6,
+        "y": 0.173367
+      },
+      "canvas_px": {
+        "x": 900,
+        "y": 414
+      }
+    },
+    "eye_r_bottom": {
+      "raw_px": {
+        "x": 150.5,
+        "y": 84.0
+      },
+      "norm": {
+        "x": 0.602,
+        "y": 0.211055
+      },
+      "canvas_px": {
+        "x": 903,
+        "y": 504
+      }
+    },
+    "iris_r_center": {
+      "raw_px": {
+        "x": 149.0,
+        "y": 76.5
+      },
+      "norm": {
+        "x": 0.596,
+        "y": 0.192211
+      },
+      "canvas_px": {
+        "x": 894,
+        "y": 459
+      }
+    },
+    "eyebrow_l_outer": {
+      "raw_px": {
+        "x": 100.0,
+        "y": 63.0
+      },
+      "norm": {
+        "x": 0.4,
+        "y": 0.158291
+      },
+      "canvas_px": {
+        "x": 600,
+        "y": 378
+      }
+    },
+    "eyebrow_l_center": {
+      "raw_px": {
+        "x": 111.0,
+        "y": 64.5
+      },
+      "norm": {
+        "x": 0.444,
+        "y": 0.16206
+      },
+      "canvas_px": {
+        "x": 666,
+        "y": 387
+      }
+    },
+    "eyebrow_l_inner": {
+      "raw_px": {
+        "x": 121.5,
+        "y": 66.5
+      },
+      "norm": {
+        "x": 0.486,
+        "y": 0.167085
+      },
+      "canvas_px": {
+        "x": 729,
+        "y": 399
+      }
+    },
+    "eyebrow_r_inner": {
+      "raw_px": {
+        "x": 138.0,
+        "y": 67.5
+      },
+      "norm": {
+        "x": 0.552,
+        "y": 0.169598
+      },
+      "canvas_px": {
+        "x": 828,
+        "y": 405
+      }
+    },
+    "eyebrow_r_center": {
+      "raw_px": {
+        "x": 149.0,
+        "y": 67.5
+      },
+      "norm": {
+        "x": 0.596,
+        "y": 0.169598
+      },
+      "canvas_px": {
+        "x": 894,
+        "y": 405
+      }
+    },
+    "eyebrow_r_outer": {
+      "raw_px": {
+        "x": 160.5,
+        "y": 67.0
+      },
+      "norm": {
+        "x": 0.642,
+        "y": 0.168342
+      },
+      "canvas_px": {
+        "x": 963,
+        "y": 402
+      }
+    },
+    "nose_bridge": {
+      "raw_px": {
+        "x": 128.0,
+        "y": 84.0
+      },
+      "norm": {
+        "x": 0.512,
+        "y": 0.211055
+      },
+      "canvas_px": {
+        "x": 768,
+        "y": 504
+      }
+    },
+    "nose_tip": {
+      "raw_px": {
+        "x": 128.0,
+        "y": 95.0
+      },
+      "norm": {
+        "x": 0.512,
+        "y": 0.238693
+      },
+      "canvas_px": {
+        "x": 768,
+        "y": 570
+      }
+    },
+    "mouth_left": {
+      "raw_px": {
+        "x": 125.0,
+        "y": 101.0
+      },
+      "norm": {
+        "x": 0.5,
+        "y": 0.253769
+      },
+      "canvas_px": {
+        "x": 750,
+        "y": 606
+      }
+    },
+    "mouth_center": {
+      "raw_px": {
+        "x": 127.5,
+        "y": 100.5
+      },
+      "norm": {
+        "x": 0.51,
+        "y": 0.252513
+      },
+      "canvas_px": {
+        "x": 765,
+        "y": 603
+      }
+    },
+    "mouth_right": {
+      "raw_px": {
+        "x": 130.5,
+        "y": 101.0
+      },
+      "norm": {
+        "x": 0.522,
+        "y": 0.253769
+      },
+      "canvas_px": {
+        "x": 783,
+        "y": 606
+      }
+    },
+    "chin_tip": {
+      "raw_px": {
+        "x": 127.5,
+        "y": 114.0
+      },
+      "norm": {
+        "x": 0.51,
+        "y": 0.286432
+      },
+      "canvas_px": {
+        "x": 765,
+        "y": 684
+      }
+    },
+    "jawline_l_cheek": {
+      "raw_px": {
+        "x": 99.5,
+        "y": 86.0
+      },
+      "norm": {
+        "x": 0.398,
+        "y": 0.21608
+      },
+      "canvas_px": {
+        "x": 597,
+        "y": 516
+      }
+    },
+    "jawline_l_mid": {
+      "raw_px": {
+        "x": 110.5,
+        "y": 101.0
+      },
+      "norm": {
+        "x": 0.442,
+        "y": 0.253769
+      },
+      "canvas_px": {
+        "x": 663,
+        "y": 606
+      }
+    },
+    "jawline_r_mid": {
+      "raw_px": {
+        "x": 145.5,
+        "y": 102.0
+      },
+      "norm": {
+        "x": 0.582,
+        "y": 0.256281
+      },
+      "canvas_px": {
+        "x": 873,
+        "y": 612
+      }
+    },
+    "jawline_r_cheek": {
+      "raw_px": {
+        "x": 159.0,
+        "y": 88.0
+      },
+      "norm": {
+        "x": 0.636,
+        "y": 0.221106
+      },
+      "canvas_px": {
+        "x": 954,
+        "y": 528
+      }
+    },
+    "ear_l_center": {
+      "raw_px": {
+        "x": 84.0,
+        "y": 76.0
+      },
+      "norm": {
+        "x": 0.336,
+        "y": 0.190955
+      },
+      "canvas_px": {
+        "x": 504,
+        "y": 456
+      }
+    },
+    "ear_r_center": {
+      "raw_px": {
+        "x": 174.0,
+        "y": 79.0
+      },
+      "norm": {
+        "x": 0.696,
+        "y": 0.198492
+      },
+      "canvas_px": {
+        "x": 1044,
+        "y": 474
+      }
+    },
+    "head_crown": {
+      "raw_px": {
+        "x": 132.0,
+        "y": 4.0
+      },
+      "norm": {
+        "x": 0.528,
+        "y": 0.01005
+      },
+      "canvas_px": {
+        "x": 792,
+        "y": 24
+      }
+    },
+    "head_pivot": {
+      "raw_px": {
+        "x": 128.5,
+        "y": 111.0
+      },
+      "norm": {
+        "x": 0.514,
+        "y": 0.278894
+      },
+      "canvas_px": {
+        "x": 771,
+        "y": 666
+      }
+    },
+    "neck_pivot": {
+      "raw_px": {
+        "x": 128.5,
+        "y": 128.0
+      },
+      "norm": {
+        "x": 0.514,
+        "y": 0.321608
+      },
+      "canvas_px": {
+        "x": 771,
+        "y": 768
+      }
+    },
+    "torso_pivot": {
+      "raw_px": {
+        "x": 128.0,
+        "y": 355.0
+      },
+      "norm": {
+        "x": 0.512,
+        "y": 0.89196
+      },
+      "canvas_px": {
+        "x": 768,
+        "y": 2130
+      }
+    },
+    "collar_center": {
+      "raw_px": {
+        "x": 127.5,
+        "y": 125.0
+      },
+      "norm": {
+        "x": 0.51,
+        "y": 0.31407
+      },
+      "canvas_px": {
+        "x": 765,
+        "y": 750
+      }
+    },
+    "shoulder_l": {
+      "raw_px": {
+        "x": 57.5,
+        "y": 138.0
+      },
+      "norm": {
+        "x": 0.23,
+        "y": 0.346734
+      },
+      "canvas_px": {
+        "x": 345,
+        "y": 828
+      }
+    },
+    "shoulder_r": {
+      "raw_px": {
+        "x": 200.5,
+        "y": 143.5
+      },
+      "norm": {
+        "x": 0.802,
+        "y": 0.360553
+      },
+      "canvas_px": {
+        "x": 1203,
+        "y": 861
+      }
+    },
+    "arm_l_pivot": {
+      "raw_px": {
+        "x": 68.0,
+        "y": 146.0
+      },
+      "norm": {
+        "x": 0.272,
+        "y": 0.366834
+      },
+      "canvas_px": {
+        "x": 408,
+        "y": 876
+      }
+    },
+    "arm_r_pivot": {
+      "raw_px": {
+        "x": 189.0,
+        "y": 150.0
+      },
+      "norm": {
+        "x": 0.756,
+        "y": 0.376884
+      },
+      "canvas_px": {
+        "x": 1134,
+        "y": 900
+      }
+    },
+    "belt_buckle_center": {
+      "raw_px": {
+        "x": 148.0,
+        "y": 310.0
+      },
+      "norm": {
+        "x": 0.592,
+        "y": 0.778894
+      },
+      "canvas_px": {
+        "x": 888,
+        "y": 1860
+      }
+    },
+    "bang_line_left": {
+      "raw_px": {
+        "x": 98.0,
+        "y": 64.0
+      },
+      "norm": {
+        "x": 0.392,
+        "y": 0.160804
+      },
+      "canvas_px": {
+        "x": 588,
+        "y": 384
+      }
+    },
+    "bang_line_center": {
+      "raw_px": {
+        "x": 130.0,
+        "y": 65.5
+      },
+      "norm": {
+        "x": 0.52,
+        "y": 0.164573
+      },
+      "canvas_px": {
+        "x": 780,
+        "y": 393
+      }
+    },
+    "bang_line_right": {
+      "raw_px": {
+        "x": 162.0,
+        "y": 68.5
+      },
+      "norm": {
+        "x": 0.648,
+        "y": 0.172111
+      },
+      "canvas_px": {
+        "x": 972,
+        "y": 411
+      }
+    },
+    "sidelock_l_root": {
+      "raw_px": {
+        "x": 91.0,
+        "y": 66.0
+      },
+      "norm": {
+        "x": 0.364,
+        "y": 0.165829
+      },
+      "canvas_px": {
+        "x": 546,
+        "y": 396
+      }
+    },
+    "sidelock_l_mid": {
+      "raw_px": {
+        "x": 87.0,
+        "y": 160.0
+      },
+      "norm": {
+        "x": 0.348,
+        "y": 0.40201
+      },
+      "canvas_px": {
+        "x": 522,
+        "y": 960
+      }
+    },
+    "sidelock_l_tip": {
+      "raw_px": {
+        "x": 78.5,
+        "y": 250.0
+      },
+      "norm": {
+        "x": 0.314,
+        "y": 0.628141
+      },
+      "canvas_px": {
+        "x": 471,
+        "y": 1500
+      }
+    },
+    "sidelock_r_root": {
+      "raw_px": {
+        "x": 168.5,
+        "y": 68.0
+      },
+      "norm": {
+        "x": 0.674,
+        "y": 0.170854
+      },
+      "canvas_px": {
+        "x": 1011,
+        "y": 408
+      }
+    },
+    "sidelock_r_mid": {
+      "raw_px": {
+        "x": 167.5,
+        "y": 165.0
+      },
+      "norm": {
+        "x": 0.67,
+        "y": 0.414573
+      },
+      "canvas_px": {
+        "x": 1005,
+        "y": 990
+      }
+    },
+    "sidelock_r_tip": {
+      "raw_px": {
+        "x": 174.0,
+        "y": 250.5
+      },
+      "norm": {
+        "x": 0.696,
+        "y": 0.629397
+      },
+      "canvas_px": {
+        "x": 1044,
+        "y": 1503
+      }
+    }
+  },
+  "layer_count": 28,
+  "groups": [
+    "Hair",
+    "Body",
+    "Head",
+    "Eyes",
+    "Mouth"
+  ],
+  "layers": [
+    {
+      "id": "bg_hair_back",
+      "name": "Back Hair Curtain",
+      "group": "Hair",
+      "parent": "head",
+      "z_index": 10,
+      "default_opacity": 1.0,
+      "pivot_norm": {
+        "x": 0.516,
+        "y": 0.080402
+      },
+      "pivot_canvas_px": {
+        "x": 774,
+        "y": 192
+      },
+      "bbox_norm": {
+        "x": 0.12,
+        "y": 0.0,
+        "w": 0.88,
+        "h": 0.919598
+      },
+      "bbox_canvas_px": {
+        "x": 180,
+        "y": 0,
+        "width": 1320,
+        "height": 2196
+      },
+      "parallax": {
+        "yaw_x": -0.45,
+        "yaw_y": 0.0,
+        "pitch_x": 0.0,
+        "pitch_y": -0.45,
+        "depth_z": -0.45
+      },
+      "mask_by": null,
+      "mesh_grid": {
+        "cols": 10,
+        "rows": 16
+      },
+      "inpaint_required": true,
+      "inpaint_description": "Fill solid continuous jet-black/deep-navy (#0B1021 to #171C33) hair mass behind the head, neck, shoulders, collar, and upper torso so \u00b130deg yaw / \u00b120deg pitch negative parallax (-0.45) never opens a gap. Remove any interior white pockets between back hair and shoulders/arms, and color-decontaminate all outer hair edges.",
+      "physics": {
+        "joints": 5,
+        "stiffness": 0.32,
+        "damping": 0.86,
+        "gravity": 1.0,
+        "wind_weight": 0.65
+      }
+    },
+    {
+      "id": "arm_l",
+      "name": "Left Arm & Sleeve",
+      "group": "Body",
+      "parent": "body",
+      "z_index": 20,
+      "default_opacity": 1.0,
+      "pivot_norm": {
+        "x": 0.272,
+        "y": 0.366834
+      },
+      "pivot_canvas_px": {
+        "x": 408,
+        "y": 876
+      },
+      "bbox_norm": {
+        "x": 0.12,
+        "y": 0.341709,
+        "w": 0.224,
+        "h": 0.658291
+      },
+      "bbox_canvas_px": {
+        "x": 180,
+        "y": 816,
+        "width": 336,
+        "height": 1572
+      },
+      "parallax": {
+        "yaw_x": -0.04,
+        "yaw_y": 0.01,
+        "pitch_x": 0.0,
+        "pitch_y": -0.04,
+        "depth_z": -0.12
+      },
+      "mask_by": null,
+      "mesh_grid": {
+        "cols": 6,
+        "rows": 12
+      },
+      "inpaint_required": true,
+      "inpaint_description": "Inpaint white shirt sleeve fabric (#FFFFFF with cool #B6BAC6 folds) behind the left sidelock crossing near shoulder/upper sleeve (x=76..86, y=140..250) and slightly extend inner shoulder seam under body_torso so subtle breathing/lean never tears a gap.",
+      "physics": null
+    },
+    {
+      "id": "arm_r",
+      "name": "Right Arm & Sleeve",
+      "group": "Body",
+      "parent": "body",
+      "z_index": 21,
+      "default_opacity": 1.0,
+      "pivot_norm": {
+        "x": 0.756,
+        "y": 0.376884
+      },
+      "pivot_canvas_px": {
+        "x": 1134,
+        "y": 900
+      },
+      "bbox_norm": {
+        "x": 0.66,
+        "y": 0.356784,
+        "w": 0.22,
+        "h": 0.643216
+      },
+      "bbox_canvas_px": {
+        "x": 990,
+        "y": 852,
+        "width": 330,
+        "height": 1536
+      },
+      "parallax": {
+        "yaw_x": -0.04,
+        "yaw_y": -0.01,
+        "pitch_x": 0.0,
+        "pitch_y": -0.04,
+        "depth_z": -0.12
+      },
+      "mask_by": null,
+      "mesh_grid": {
+        "cols": 6,
+        "rows": 12
+      },
+      "inpaint_required": true,
+      "inpaint_description": "Inpaint white shirt sleeve fabric (#FFFFFF with #B6BAC6 folds) behind the right sidelock overlap (x=165..178, y=144..252) and extend inner armpit/shoulder overlap behind body_torso.",
+      "physics": null
+    },
+    {
+      "id": "body_torso",
+      "name": "Torso (White Shirt, Red Belt & Houndstooth Skirt)",
+      "group": "Body",
+      "parent": "root",
+      "z_index": 30,
+      "default_opacity": 1.0,
+      "pivot_norm": {
+        "x": 0.512,
+        "y": 0.89196
+      },
+      "pivot_canvas_px": {
+        "x": 768,
+        "y": 2130
+      },
+      "bbox_norm": {
+        "x": 0.208,
+        "y": 0.286432,
+        "w": 0.604,
+        "h": 0.713568
+      },
+      "bbox_canvas_px": {
+        "x": 312,
+        "y": 684,
+        "width": 906,
+        "height": 1704
+      },
+      "parallax": {
+        "yaw_x": 0.04,
+        "yaw_y": 0.0,
+        "pitch_x": 0.0,
+        "pitch_y": 0.04,
+        "depth_z": -0.05
+      },
+      "mask_by": null,
+      "mesh_grid": {
+        "cols": 10,
+        "rows": 14
+      },
+      "inpaint_required": true,
+      "inpaint_description": "CRITICAL: Completely remove both dark sidelocks crossing the white shirt/shoulders (left x=75..94 y=126..251, right x=164..178 y=130..251) and cleanly inpaint crisp white shirt shading (#FFFFFF / #B6BAC6) and shoulder outlines underneath. Preserve the standing shirt collar (#B4BAC8), diagonal red leather belt (#9D364F/#601E35) with gold buckle (#E1B59F), and houndstooth skirt (#1D2335/#515769) with zero shirt erosion.",
+      "physics": null
+    },
+    {
+      "id": "neck",
+      "name": "Neck",
+      "group": "Body",
+      "parent": "body",
+      "z_index": 40,
+      "default_opacity": 1.0,
+      "pivot_norm": {
+        "x": 0.514,
+        "y": 0.321608
+      },
+      "pivot_canvas_px": {
+        "x": 771,
+        "y": 768
+      },
+      "bbox_norm": {
+        "x": 0.448,
+        "y": 0.251256,
+        "w": 0.132,
+        "h": 0.090452
+      },
+      "bbox_canvas_px": {
+        "x": 672,
+        "y": 600,
+        "width": 198,
+        "height": 216
+      },
+      "parallax": {
+        "yaw_x": 0.08,
+        "yaw_y": 0.0,
+        "pitch_x": 0.0,
+        "pitch_y": 0.05,
+        "depth_z": 0.0
+      },
+      "mask_by": null,
+      "mesh_grid": {
+        "cols": 6,
+        "rows": 8
+      },
+      "inpaint_required": true,
+      "inpaint_description": "Extend smooth warm-shaded neck skin (#F5DBC0 transitioning into #FFFBEA) upward beneath the V-line chin (y=100..115) and downward behind the standing collar (y=118..136) so \u00b130deg yaw, \u00b120deg pitch, and \u00b125deg roll never reveal a neck seam.",
+      "physics": null
+    },
+    {
+      "id": "ear_l",
+      "name": "Left Ear",
+      "group": "Head",
+      "parent": "head",
+      "z_index": 45,
+      "default_opacity": 1.0,
+      "pivot_norm": {
+        "x": 0.38,
+        "y": 0.19598
+      },
+      "pivot_canvas_px": {
+        "x": 570,
+        "y": 468
+      },
+      "bbox_norm": {
+        "x": 0.32,
+        "y": 0.165829,
+        "w": 0.076,
+        "h": 0.062814
+      },
+      "bbox_canvas_px": {
+        "x": 480,
+        "y": 396,
+        "width": 114,
+        "height": 150
+      },
+      "parallax": {
+        "yaw_x": -0.22,
+        "yaw_y": 0.03,
+        "pitch_x": 0.02,
+        "pitch_y": -0.18,
+        "depth_z": -0.22
+      },
+      "mask_by": null,
+      "mesh_grid": {
+        "cols": 4,
+        "rows": 6
+      },
+      "inpaint_required": true,
+      "inpaint_description": "Connect outer ear pinna (x=82..86, y=69..82) smoothly across the vertical occlusion band of hair_sidelock_l (x=86..94) into the inner ear/cheek junction (#FFFBEA / #DFCCC0) so ear_l moves cleanly behind the sidelock during yaw.",
+      "physics": null
+    },
+    {
+      "id": "ear_r",
+      "name": "Right Ear",
+      "group": "Head",
+      "parent": "head",
+      "z_index": 46,
+      "default_opacity": 1.0,
+      "pivot_norm": {
+        "x": 0.652,
+        "y": 0.203518
+      },
+      "pivot_canvas_px": {
+        "x": 978,
+        "y": 486
+      },
+      "bbox_norm": {
+        "x": 0.636,
+        "y": 0.173367,
+        "w": 0.08,
+        "h": 0.062814
+      },
+      "bbox_canvas_px": {
+        "x": 954,
+        "y": 414,
+        "width": 120,
+        "height": 150
+      },
+      "parallax": {
+        "yaw_x": -0.22,
+        "yaw_y": -0.03,
+        "pitch_x": -0.02,
+        "pitch_y": -0.18,
+        "depth_z": -0.22
+      },
+      "mask_by": null,
+      "mesh_grid": {
+        "cols": 4,
+        "rows": 6
+      },
+      "inpaint_required": true,
+      "inpaint_description": "Connect outer ear pinna (x=171..177, y=72..85) smoothly across the occlusion band of hair_sidelock_r (x=165..171) into the right cheek junction (#FFFBEA / #DFCCC0).",
+      "physics": null
+    },
+    {
+      "id": "head_base",
+      "name": "Head & Face Base Skin",
+      "group": "Head",
+      "parent": "neck",
+      "z_index": 50,
+      "default_opacity": 1.0,
+      "pivot_norm": {
+        "x": 0.514,
+        "y": 0.278894
+      },
+      "pivot_canvas_px": {
+        "x": 771,
+        "y": 666
+      },
+      "bbox_norm": {
+        "x": 0.376,
+        "y": 0.085427,
+        "w": 0.288,
+        "h": 0.20603
+      },
+      "bbox_canvas_px": {
+        "x": 564,
+        "y": 204,
+        "width": 432,
+        "height": 492
+      },
+      "parallax": {
+        "yaw_x": 0.16,
+        "yaw_y": 0.0,
+        "pitch_x": 0.0,
+        "pitch_y": 0.14,
+        "depth_z": 0.1
+      },
+      "mask_by": null,
+      "mesh_grid": {
+        "cols": 12,
+        "rows": 14
+      },
+      "inpaint_required": true,
+      "inpaint_description": "CRITICAL: Produce spotless mature VN face & forehead skin (#FFFBEA base with delicate soft cheek/chin shading #F5DBC0) strictly preserving the exact slender V-line jawline & chin contour (chin tip at 127.5, 114.0). Completely inpaint OUT both eyes (sclera, iris, lashes), both eyebrows, nose line, mouth line, all overlapping center/side bangs across the forehead (y=34..72), and sidelock edge fringes \u2014 ZERO dark smudges, ZERO eye ghosting during blink!",
+      "physics": null
+    },
+    {
+      "id": "blush_overlay",
+      "name": "Cheek Blush Overlay",
+      "group": "Head",
+      "parent": "head",
+      "z_index": 55,
+      "default_opacity": 0.0,
+      "pivot_norm": {
+        "x": 0.516,
+        "y": 0.219849
+      },
+      "pivot_canvas_px": {
+        "x": 774,
+        "y": 525
+      },
+      "bbox_norm": {
+        "x": 0.4,
+        "y": 0.201005,
+        "w": 0.232,
+        "h": 0.037688
+      },
+      "bbox_canvas_px": {
+        "x": 600,
+        "y": 480,
+        "width": 348,
+        "height": 90
+      },
+      "parallax": {
+        "yaw_x": 0.42,
+        "yaw_y": 0.0,
+        "pitch_x": 0.0,
+        "pitch_y": 0.38,
+        "depth_z": 0.38
+      },
+      "mask_by": null,
+      "mesh_grid": {
+        "cols": 8,
+        "rows": 4
+      },
+      "inpaint_required": false,
+      "inpaint_description": "Soft feathered VN anime cheek blush gradient (#F5A8B0 / #F7B8BE with subtle diagonal VN hatch sheen, alpha feathered to 0 at edges) placed over left (109, 86) and right (149, 88) cheekbones. Opacity=0.0 in calm, ~0.35 in gentle_smile, ~0.85 in blush.",
+      "physics": null
+    },
+    {
+      "id": "nose",
+      "name": "Nose Line & Shadow",
+      "group": "Head",
+      "parent": "head",
+      "z_index": 58,
+      "default_opacity": 1.0,
+      "pivot_norm": {
+        "x": 0.512,
+        "y": 0.224874
+      },
+      "pivot_canvas_px": {
+        "x": 768,
+        "y": 537
+      },
+      "bbox_norm": {
+        "x": 0.5,
+        "y": 0.20603,
+        "w": 0.028,
+        "h": 0.035176
+      },
+      "bbox_canvas_px": {
+        "x": 750,
+        "y": 492,
+        "width": 42,
+        "height": 84
+      },
+      "parallax": {
+        "yaw_x": 0.75,
+        "yaw_y": 0.0,
+        "pitch_x": 0.0,
+        "pitch_y": 0.72,
+        "depth_z": 0.75
+      },
+      "mask_by": null,
+      "mesh_grid": {
+        "cols": 4,
+        "rows": 6
+      },
+      "inpaint_required": false,
+      "inpaint_description": "Extract exact delicate vertical VN nose bridge/shadow stroke (#E7E3CB / #E5DDC7 at x=128, y=84..95) with transparent feathered edges so high-Z parallax shifts cleanly across head_base skin.",
+      "physics": null
+    },
+    {
+      "id": "eye_white_l",
+      "name": "Left Eye Sclera (Mask)",
+      "group": "Eyes",
+      "parent": "eye_l",
+      "z_index": 60,
+      "default_opacity": 1.0,
+      "pivot_norm": {
+        "x": 0.438,
+        "y": 0.18593
+      },
+      "pivot_canvas_px": {
+        "x": 657,
+        "y": 444
+      },
+      "bbox_norm": {
+        "x": 0.396,
+        "y": 0.165829,
+        "w": 0.088,
+        "h": 0.040201
+      },
+      "bbox_canvas_px": {
+        "x": 594,
+        "y": 396,
+        "width": 132,
+        "height": 96
+      },
+      "parallax": {
+        "yaw_x": 0.48,
+        "yaw_y": 0.03,
+        "pitch_x": 0.02,
+        "pitch_y": 0.48,
+        "depth_z": 0.48
+      },
+      "mask_by": null,
+      "mesh_grid": {
+        "cols": 8,
+        "rows": 6
+      },
+      "inpaint_required": true,
+      "inpaint_description": "Extract exact cool almond left eye opening (x=100..119, y=67..81) and completely inpaint out the dark iris inside it to clean smooth sclera white (#FBFBF3) with subtle cool upper-lid shadow gradient (#A3A2BB -> #FBFBF3) so iris_l can translate freely with ZERO ghost iris behind it. Also serves as clipping mask for iris_l.",
+      "physics": null
+    },
+    {
+      "id": "eye_white_r",
+      "name": "Right Eye Sclera (Mask)",
+      "group": "Eyes",
+      "parent": "eye_r",
+      "z_index": 61,
+      "default_opacity": 1.0,
+      "pivot_norm": {
+        "x": 0.602,
+        "y": 0.192211
+      },
+      "pivot_canvas_px": {
+        "x": 903,
+        "y": 459
+      },
+      "bbox_norm": {
+        "x": 0.56,
+        "y": 0.170854,
+        "w": 0.088,
+        "h": 0.042714
+      },
+      "bbox_canvas_px": {
+        "x": 840,
+        "y": 408,
+        "width": 132,
+        "height": 102
+      },
+      "parallax": {
+        "yaw_x": 0.48,
+        "yaw_y": -0.03,
+        "pitch_x": -0.02,
+        "pitch_y": 0.48,
+        "depth_z": 0.48
+      },
+      "mask_by": null,
+      "mesh_grid": {
+        "cols": 8,
+        "rows": 6
+      },
+      "inpaint_required": true,
+      "inpaint_description": "Extract exact cool almond right eye opening (x=141..161, y=70..84) and completely inpaint out the dark iris to clean sclera white (#FBFBF3) with subtle upper-lid shadow (#A3A2BB). Also serves as clipping mask for iris_r.",
+      "physics": null
+    },
+    {
+      "id": "iris_l",
+      "name": "Left Iris & Catchlight",
+      "group": "Eyes",
+      "parent": "eye_l",
+      "z_index": 62,
+      "default_opacity": 1.0,
+      "pivot_norm": {
+        "x": 0.444,
+        "y": 0.184673
+      },
+      "pivot_canvas_px": {
+        "x": 666,
+        "y": 441
+      },
+      "bbox_norm": {
+        "x": 0.416,
+        "y": 0.165829,
+        "w": 0.056,
+        "h": 0.037688
+      },
+      "bbox_canvas_px": {
+        "x": 624,
+        "y": 396,
+        "width": 84,
+        "height": 90
+      },
+      "parallax": {
+        "yaw_x": 0.55,
+        "yaw_y": 0.03,
+        "pitch_x": 0.02,
+        "pitch_y": 0.55,
+        "depth_z": 0.55
+      },
+      "mask_by": "eye_white_l",
+      "mesh_grid": {
+        "cols": 6,
+        "rows": 6
+      },
+      "inpaint_required": true,
+      "inpaint_description": "Extract real artwork left iris oval (center 111.0, 73.5; dark upper indigo #15234A/#0C0A20 transitioning to cool cyan lower highlight #4FD0E8/#719DB5 with crisp upper-right specular catchlight) with clean antialiased oval alpha edge and zero white sclera fringe. Complete top 2px under upper lash so downward gaze never exposes a flat cut.",
+      "physics": null
+    },
+    {
+      "id": "iris_r",
+      "name": "Right Iris & Catchlight",
+      "group": "Eyes",
+      "parent": "eye_r",
+      "z_index": 63,
+      "default_opacity": 1.0,
+      "pivot_norm": {
+        "x": 0.596,
+        "y": 0.192211
+      },
+      "pivot_canvas_px": {
+        "x": 894,
+        "y": 459
+      },
+      "bbox_norm": {
+        "x": 0.568,
+        "y": 0.173367,
+        "w": 0.056,
+        "h": 0.037688
+      },
+      "bbox_canvas_px": {
+        "x": 852,
+        "y": 414,
+        "width": 84,
+        "height": 90
+      },
+      "parallax": {
+        "yaw_x": 0.55,
+        "yaw_y": -0.03,
+        "pitch_x": -0.02,
+        "pitch_y": 0.55,
+        "depth_z": 0.55
+      },
+      "mask_by": "eye_white_r",
+      "mesh_grid": {
+        "cols": 6,
+        "rows": 6
+      },
+      "inpaint_required": true,
+      "inpaint_description": "Extract real artwork right iris oval (center 149.0, 76.5; #15234A -> #4FD0E8 gradient + specular catchlight) with clean oval alpha edge and completed top rim for downward eye gaze. Strictly masked by eye_white_r.",
+      "physics": null
+    },
+    {
+      "id": "eyelid_lower_l",
+      "name": "Left Lower Eyelid Line",
+      "group": "Eyes",
+      "parent": "eye_l",
+      "z_index": 64,
+      "default_opacity": 1.0,
+      "pivot_norm": {
+        "x": 0.438,
+        "y": 0.204774
+      },
+      "pivot_canvas_px": {
+        "x": 657,
+        "y": 489
+      },
+      "bbox_norm": {
+        "x": 0.408,
+        "y": 0.198492,
+        "w": 0.064,
+        "h": 0.015075
+      },
+      "bbox_canvas_px": {
+        "x": 612,
+        "y": 474,
+        "width": 96,
+        "height": 36
+      },
+      "parallax": {
+        "yaw_x": 0.52,
+        "yaw_y": 0.03,
+        "pitch_x": 0.02,
+        "pitch_y": 0.52,
+        "depth_z": 0.52
+      },
+      "mask_by": null,
+      "mesh_grid": {
+        "cols": 8,
+        "rows": 4
+      },
+      "inpaint_required": false,
+      "inpaint_description": "Extract real delicate left lower lash/eyelid curve (x=105..114, y=81..83) with dark pigment edge decontamination and transparent exterior.",
+      "physics": null
+    },
+    {
+      "id": "eyelid_lower_r",
+      "name": "Right Lower Eyelid Line",
+      "group": "Eyes",
+      "parent": "eye_r",
+      "z_index": 65,
+      "default_opacity": 1.0,
+      "pivot_norm": {
+        "x": 0.604,
+        "y": 0.212312
+      },
+      "pivot_canvas_px": {
+        "x": 906,
+        "y": 507
+      },
+      "bbox_norm": {
+        "x": 0.572,
+        "y": 0.203518,
+        "w": 0.064,
+        "h": 0.017588
+      },
+      "bbox_canvas_px": {
+        "x": 858,
+        "y": 486,
+        "width": 96,
+        "height": 42
+      },
+      "parallax": {
+        "yaw_x": 0.52,
+        "yaw_y": -0.03,
+        "pitch_x": -0.02,
+        "pitch_y": 0.52,
+        "depth_z": 0.52
+      },
+      "mask_by": null,
+      "mesh_grid": {
+        "cols": 8,
+        "rows": 4
+      },
+      "inpaint_required": false,
+      "inpaint_description": "Extract real delicate right lower lash/eyelid curve (x=147..156, y=83..86) with clean alpha edge.",
+      "physics": null
+    },
+    {
+      "id": "eyelash_upper_l",
+      "name": "Left Upper Eyelash Arch",
+      "group": "Eyes",
+      "parent": "eye_l",
+      "z_index": 66,
+      "default_opacity": 1.0,
+      "pivot_norm": {
+        "x": 0.438,
+        "y": 0.168342
+      },
+      "pivot_canvas_px": {
+        "x": 657,
+        "y": 402
+      },
+      "bbox_norm": {
+        "x": 0.384,
+        "y": 0.158291,
+        "w": 0.1,
+        "h": 0.027638
+      },
+      "bbox_canvas_px": {
+        "x": 576,
+        "y": 378,
+        "width": 150,
+        "height": 66
+      },
+      "parallax": {
+        "yaw_x": 0.58,
+        "yaw_y": 0.03,
+        "pitch_x": 0.02,
+        "pitch_y": 0.58,
+        "depth_z": 0.58
+      },
+      "mask_by": null,
+      "mesh_grid": {
+        "cols": 10,
+        "rows": 6
+      },
+      "inpaint_required": true,
+      "inpaint_description": "Extract crisp thick winged left upper eyelash arch (#0C0A1A, x=98..119, y=64..71) cleanly separated from overlapping center bang tips above it; decontaminate dark edges so blink deformation bends smoothly into an almond closed-eye curve.",
+      "physics": null
+    },
+    {
+      "id": "eyelash_upper_r",
+      "name": "Right Upper Eyelash Arch",
+      "group": "Eyes",
+      "parent": "eye_r",
+      "z_index": 67,
+      "default_opacity": 1.0,
+      "pivot_norm": {
+        "x": 0.602,
+        "y": 0.174623
+      },
+      "pivot_canvas_px": {
+        "x": 903,
+        "y": 417
+      },
+      "bbox_norm": {
+        "x": 0.556,
+        "y": 0.165829,
+        "w": 0.104,
+        "h": 0.027638
+      },
+      "bbox_canvas_px": {
+        "x": 834,
+        "y": 396,
+        "width": 156,
+        "height": 66
+      },
+      "parallax": {
+        "yaw_x": 0.58,
+        "yaw_y": -0.03,
+        "pitch_x": -0.02,
+        "pitch_y": 0.58,
+        "depth_z": 0.58
+      },
+      "mask_by": null,
+      "mesh_grid": {
+        "cols": 10,
+        "rows": 6
+      },
+      "inpaint_required": true,
+      "inpaint_description": "Extract crisp winged right upper eyelash arch (#0C0A1A, x=140..163, y=67..76) cleanly separated from overlapping bangs above it; decontaminate dark edges.",
+      "physics": null
+    },
+    {
+      "id": "eyebrow_l",
+      "name": "Left Eyebrow",
+      "group": "Head",
+      "parent": "head",
+      "z_index": 70,
+      "default_opacity": 1.0,
+      "pivot_norm": {
+        "x": 0.444,
+        "y": 0.16206
+      },
+      "pivot_canvas_px": {
+        "x": 666,
+        "y": 387
+      },
+      "bbox_norm": {
+        "x": 0.396,
+        "y": 0.153266,
+        "w": 0.096,
+        "h": 0.017588
+      },
+      "bbox_canvas_px": {
+        "x": 594,
+        "y": 366,
+        "width": 144,
+        "height": 42
+      },
+      "parallax": {
+        "yaw_x": 0.54,
+        "yaw_y": 0.02,
+        "pitch_x": 0.01,
+        "pitch_y": 0.54,
+        "depth_z": 0.54
+      },
+      "mask_by": null,
+      "mesh_grid": {
+        "cols": 8,
+        "rows": 4
+      },
+      "inpaint_required": true,
+      "inpaint_description": "Restore continuous slender dark-navy VN eyebrow stroke (#171C33, x=100..122, y=63..66.5) across the thin vertical hair strands that partially occlude it so brow lift/melancholic tilt never breaks into disjoint dots.",
+      "physics": null
+    },
+    {
+      "id": "eyebrow_r",
+      "name": "Right Eyebrow",
+      "group": "Head",
+      "parent": "head",
+      "z_index": 71,
+      "default_opacity": 1.0,
+      "pivot_norm": {
+        "x": 0.596,
+        "y": 0.169598
+      },
+      "pivot_canvas_px": {
+        "x": 894,
+        "y": 405
+      },
+      "bbox_norm": {
+        "x": 0.548,
+        "y": 0.160804,
+        "w": 0.1,
+        "h": 0.017588
+      },
+      "bbox_canvas_px": {
+        "x": 822,
+        "y": 384,
+        "width": 150,
+        "height": 42
+      },
+      "parallax": {
+        "yaw_x": 0.54,
+        "yaw_y": -0.02,
+        "pitch_x": -0.01,
+        "pitch_y": 0.54,
+        "depth_z": 0.54
+      },
+      "mask_by": null,
+      "mesh_grid": {
+        "cols": 8,
+        "rows": 4
+      },
+      "inpaint_required": true,
+      "inpaint_description": "Restore continuous slender dark-navy VN eyebrow stroke (#171C33, x=138..161, y=67..68) across overlapping bangs strands.",
+      "physics": null
+    },
+    {
+      "id": "mouth_inside",
+      "name": "Mouth Interior Cavity",
+      "group": "Mouth",
+      "parent": "head",
+      "z_index": 72,
+      "default_opacity": 0.0,
+      "pivot_norm": {
+        "x": 0.51,
+        "y": 0.256281
+      },
+      "pivot_canvas_px": {
+        "x": 765,
+        "y": 612
+      },
+      "bbox_norm": {
+        "x": 0.484,
+        "y": 0.248744,
+        "w": 0.056,
+        "h": 0.022613
+      },
+      "bbox_canvas_px": {
+        "x": 726,
+        "y": 594,
+        "width": 84,
+        "height": 54
+      },
+      "parallax": {
+        "yaw_x": 0.58,
+        "yaw_y": 0.0,
+        "pitch_x": 0.0,
+        "pitch_y": 0.58,
+        "depth_z": 0.58
+      },
+      "mask_by": null,
+      "mesh_grid": {
+        "cols": 6,
+        "rows": 6
+      },
+      "inpaint_required": true,
+      "inpaint_description": "Create cohesive early-2010s VN anime open-mouth interior matching ref_blazer_dynamic.png aesthetic: soft warm deep-rose upper shadow (#A64B58) blending to delicate pale coral-pink tongue (#E89CA4) with clean delicate upper-tooth highlight rim (#FFFBF5), scaled neatly inside x=121..135 y=99..108 (strictly above chin y=114). Hidden when mouthOpen=0 (default_opacity=0.0) and smoothly revealed/shaped for vowels A/I/U/E/O.",
+      "physics": null
+    },
+    {
+      "id": "mouth_lower_lip",
+      "name": "Lower Lip & Chin Transition",
+      "group": "Mouth",
+      "parent": "head",
+      "z_index": 73,
+      "default_opacity": 1.0,
+      "pivot_norm": {
+        "x": 0.51,
+        "y": 0.256281
+      },
+      "pivot_canvas_px": {
+        "x": 765,
+        "y": 612
+      },
+      "bbox_norm": {
+        "x": 0.48,
+        "y": 0.251256,
+        "w": 0.064,
+        "h": 0.020101
+      },
+      "bbox_canvas_px": {
+        "x": 720,
+        "y": 600,
+        "width": 96,
+        "height": 48
+      },
+      "parallax": {
+        "yaw_x": 0.62,
+        "yaw_y": 0.0,
+        "pitch_x": 0.0,
+        "pitch_y": 0.62,
+        "depth_z": 0.62
+      },
+      "mask_by": null,
+      "mesh_grid": {
+        "cols": 8,
+        "rows": 4
+      },
+      "inpaint_required": true,
+      "inpaint_description": "Delicate VN lower lip contour and soft pale lip-shadow edge (#E1DDCC / #F0D6C8) that blends invisibly onto head_base when closed and frames the bottom rim of mouth_inside cleanly when mouthOpen > 0.",
+      "physics": null
+    },
+    {
+      "id": "mouth_upper_lip",
+      "name": "Upper Lip & Neutral Mouth Line",
+      "group": "Mouth",
+      "parent": "head",
+      "z_index": 74,
+      "default_opacity": 1.0,
+      "pivot_norm": {
+        "x": 0.51,
+        "y": 0.252513
+      },
+      "pivot_canvas_px": {
+        "x": 765,
+        "y": 603
+      },
+      "bbox_norm": {
+        "x": 0.48,
+        "y": 0.246231,
+        "w": 0.064,
+        "h": 0.015075
+      },
+      "bbox_canvas_px": {
+        "x": 720,
+        "y": 588,
+        "width": 96,
+        "height": 36
+      },
+      "parallax": {
+        "yaw_x": 0.64,
+        "yaw_y": 0.0,
+        "pitch_x": 0.0,
+        "pitch_y": 0.64,
+        "depth_z": 0.64
+      },
+      "mask_by": null,
+      "mesh_grid": {
+        "cols": 8,
+        "rows": 4
+      },
+      "inpaint_required": false,
+      "inpaint_description": "Extract exact minimalist neutral VN mouth line (#CBC7B4 / #E1DDCC at x=125..131, y=100..101.5) with clean feathered transparent background so it sits crisp in neutral calm pose and curves smoothly upward in gentle_smile or lifts during open vowels.",
+      "physics": null
+    },
+    {
+      "id": "hair_sidelock_l",
+      "name": "Left Cheek-Framing Sidelock",
+      "group": "Hair",
+      "parent": "head",
+      "z_index": 80,
+      "default_opacity": 1.0,
+      "pivot_norm": {
+        "x": 0.364,
+        "y": 0.165829
+      },
+      "pivot_canvas_px": {
+        "x": 546,
+        "y": 396
+      },
+      "bbox_norm": {
+        "x": 0.296,
+        "y": 0.155779,
+        "w": 0.092,
+        "h": 0.477387
+      },
+      "bbox_canvas_px": {
+        "x": 444,
+        "y": 372,
+        "width": 138,
+        "height": 1140
+      },
+      "parallax": {
+        "yaw_x": 0.34,
+        "yaw_y": 0.02,
+        "pitch_x": 0.0,
+        "pitch_y": 0.3,
+        "depth_z": 0.34
+      },
+      "mask_by": null,
+      "mesh_grid": {
+        "cols": 6,
+        "rows": 16
+      },
+      "inpaint_required": true,
+      "inpaint_description": "Extract exact long thin left cheek-framing sidelock hanging from left temple (91, 66) past cheek/shoulder down across chest to tapered tip (78.5, 250). Extend root 4px upward under bangs for seamless attachment and strictly color-decontaminate all edges so zero white-shirt or skin-colored fringes appear along the jet-black (#0B1021 / #22407A) strand.",
+      "physics": {
+        "joints": 5,
+        "stiffness": 0.42,
+        "damping": 0.84,
+        "gravity": 1.0,
+        "wind_weight": 0.9
+      }
+    },
+    {
+      "id": "hair_sidelock_r",
+      "name": "Right Cheek-Framing Sidelock",
+      "group": "Hair",
+      "parent": "head",
+      "z_index": 81,
+      "default_opacity": 1.0,
+      "pivot_norm": {
+        "x": 0.674,
+        "y": 0.170854
+      },
+      "pivot_canvas_px": {
+        "x": 1011,
+        "y": 408
+      },
+      "bbox_norm": {
+        "x": 0.652,
+        "y": 0.160804,
+        "w": 0.068,
+        "h": 0.474874
+      },
+      "bbox_canvas_px": {
+        "x": 978,
+        "y": 384,
+        "width": 102,
+        "height": 1134
+      },
+      "parallax": {
+        "yaw_x": 0.34,
+        "yaw_y": -0.02,
+        "pitch_x": 0.0,
+        "pitch_y": 0.3,
+        "depth_z": 0.34
+      },
+      "mask_by": null,
+      "mesh_grid": {
+        "cols": 6,
+        "rows": 16
+      },
+      "inpaint_required": true,
+      "inpaint_description": "Extract exact long thin right cheek-framing sidelock hanging from right temple (168.5, 68) past cheek/shoulder down across chest to tapered tip (174, 250.5). Extend root 4px under bangs and color-decontaminate all edges against white shirt & skin.",
+      "physics": {
+        "joints": 5,
+        "stiffness": 0.42,
+        "damping": 0.84,
+        "gravity": 1.0,
+        "wind_weight": 0.9
+      }
+    },
+    {
+      "id": "hair_bangs_l",
+      "name": "Left Side Bangs & Crown Curve",
+      "group": "Hair",
+      "parent": "head",
+      "z_index": 85,
+      "default_opacity": 1.0,
+      "pivot_norm": {
+        "x": 0.432,
+        "y": 0.035176
+      },
+      "pivot_canvas_px": {
+        "x": 648,
+        "y": 84
+      },
+      "bbox_norm": {
+        "x": 0.232,
+        "y": 0.0,
+        "w": 0.296,
+        "h": 0.180905
+      },
+      "bbox_canvas_px": {
+        "x": 348,
+        "y": 0,
+        "width": 444,
+        "height": 432
+      },
+      "parallax": {
+        "yaw_x": 0.28,
+        "yaw_y": 0.02,
+        "pitch_x": 0.0,
+        "pitch_y": 0.28,
+        "depth_z": 0.3
+      },
+      "mask_by": null,
+      "mesh_grid": {
+        "cols": 8,
+        "rows": 10
+      },
+      "inpaint_required": true,
+      "inpaint_description": "Extract left crown volume and feathered outer left side-bangs (x=58..132, y=0..72) with generous medial overlap behind hair_bangs_center (x=100..132) so crown NEVER splits during yaw/sway. Decontaminate all outer hair pixels against white background (#FFFFFF) for zero white halos.",
+      "physics": {
+        "joints": 3,
+        "stiffness": 0.62,
+        "damping": 0.82,
+        "gravity": 0.75,
+        "wind_weight": 0.55
+      }
+    },
+    {
+      "id": "hair_bangs_r",
+      "name": "Right Side Bangs & Crown Curve",
+      "group": "Hair",
+      "parent": "head",
+      "z_index": 86,
+      "default_opacity": 1.0,
+      "pivot_norm": {
+        "x": 0.608,
+        "y": 0.035176
+      },
+      "pivot_canvas_px": {
+        "x": 912,
+        "y": 84
+      },
+      "bbox_norm": {
+        "x": 0.512,
+        "y": 0.0,
+        "w": 0.284,
+        "h": 0.208543
+      },
+      "bbox_canvas_px": {
+        "x": 768,
+        "y": 0,
+        "width": 426,
+        "height": 498
+      },
+      "parallax": {
+        "yaw_x": 0.28,
+        "yaw_y": -0.02,
+        "pitch_x": 0.0,
+        "pitch_y": 0.28,
+        "depth_z": 0.3
+      },
+      "mask_by": null,
+      "mesh_grid": {
+        "cols": 8,
+        "rows": 10
+      },
+      "inpaint_required": true,
+      "inpaint_description": "Extract right crown volume and sweeping right side-bangs down to the outer wispy flick at (196, 81) with generous medial overlap behind hair_bangs_center (x=128..160). Decontaminate all outer dark-navy edges against white background.",
+      "physics": {
+        "joints": 3,
+        "stiffness": 0.62,
+        "damping": 0.82,
+        "gravity": 0.75,
+        "wind_weight": 0.55
+      }
+    },
+    {
+      "id": "hair_bangs_center",
+      "name": "Center Straight Wispy Bangs",
+      "group": "Hair",
+      "parent": "head",
+      "z_index": 88,
+      "default_opacity": 1.0,
+      "pivot_norm": {
+        "x": 0.52,
+        "y": 0.045226
+      },
+      "pivot_canvas_px": {
+        "x": 780,
+        "y": 108
+      },
+      "bbox_norm": {
+        "x": 0.384,
+        "y": 0.030151,
+        "w": 0.272,
+        "h": 0.153266
+      },
+      "bbox_canvas_px": {
+        "x": 576,
+        "y": 72,
+        "width": 408,
+        "height": 366
+      },
+      "parallax": {
+        "yaw_x": 0.42,
+        "yaw_y": 0.0,
+        "pitch_x": 0.0,
+        "pitch_y": 0.42,
+        "depth_z": 0.42
+      },
+      "mask_by": null,
+      "mesh_grid": {
+        "cols": 10,
+        "rows": 10
+      },
+      "inpaint_required": true,
+      "inpaint_description": "Extract crisp individual straight wispy bangs across forehead touching the eyebrows/upper lashes (x=96..164, y=12..73), preserving fine translucent skin gaps between strands while decontaminating dark strand edges against warm skin (#FFFBEA) so zero beige halo outlines appear when bangs shift over eyes/forehead.",
+      "physics": {
+        "joints": 3,
+        "stiffness": 0.68,
+        "damping": 0.84,
+        "gravity": 0.7,
+        "wind_weight": 0.5
+      }
+    }
+  ]
+}

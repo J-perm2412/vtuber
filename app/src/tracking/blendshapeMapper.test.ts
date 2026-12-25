@@ -1,11 +1,20 @@
 import { describe, expect, it } from 'vitest';
 import {
+  classifyVowelShape,
   dampExpressionWeights,
+  dampRig25DPose,
+  headRotationToRig25DDegrees,
+  mapARKitToRig25DPose,
   mapARKitToVRM,
   mergeExpressionWithEmotion,
   resolveVrmExpressionEntries,
+  trackingFrameToRig25DPose,
 } from './blendshapeMapper';
-import { createNeutralExpressionWeights } from './types';
+import { DemoTrackingDriver } from './demoDriver';
+import {
+  createNeutralExpressionWeights,
+  createNeutralRig25DPose,
+} from './types';
 
 describe('blendshapeMapper', () => {
   it('maps ARKit eye blink and directional gaze with clamping in [0, 1]', () => {
@@ -118,5 +127,137 @@ describe('blendshapeMapper', () => {
     expect(matched.Blink_L).toBeCloseTo(0.8, 5);
     expect(matched.Joy).toBeCloseTo(0.6, 5);
     expect(matched.Blush).toBeCloseTo(0.88, 5);
+  });
+
+  it('classifies ARKit blendshapes into 2.5D Rig25DPose vowels (a/i/u/e/o/neutral)', () => {
+    const neutralPose = mapARKitToRig25DPose({});
+    expect(neutralPose.vowel).toBe('neutral');
+    expect(neutralPose.mouthOpen).toBe(0);
+
+    const poseA = mapARKitToRig25DPose({ jawOpen: 0.85 });
+    expect(poseA.vowel).toBe('a');
+    expect(poseA.mouthOpen).toBeGreaterThan(0.8);
+
+    const poseI = mapARKitToRig25DPose({
+      mouthUpperUpLeft: 0.9,
+      mouthUpperUpRight: 0.9,
+      mouthShrugUpper: 0.85,
+      jawOpen: 0.15,
+    });
+    expect(poseI.vowel).toBe('i');
+    expect(poseI.mouthOpen).toBeGreaterThan(0.5);
+
+    const poseU = mapARKitToRig25DPose({ mouthPucker: 0.92, mouthFunnel: 0.2 });
+    expect(poseU.vowel).toBe('u');
+    expect(poseU.mouthOpen).toBeGreaterThan(0.7);
+
+    const poseE = mapARKitToRig25DPose({
+      mouthStretchLeft: 0.9,
+      mouthStretchRight: 0.9,
+      mouthSmileLeft: 0.5,
+      mouthSmileRight: 0.5,
+      jawOpen: 0.2,
+    });
+    expect(poseE.vowel).toBe('e');
+    expect(poseE.mouthOpen).toBeGreaterThan(0.7);
+
+    const poseO = mapARKitToRig25DPose({ jawOpen: 0.45, mouthFunnel: 0.95 });
+    expect(poseO.vowel).toBe('o');
+    expect(poseO.mouthOpen).toBeGreaterThan(0.65);
+
+    const quiet = classifyVowelShape({ aa: 0.02, ih: 0.01, ou: 0.03, ee: 0.02, oh: 0.01 });
+    expect(quiet).toEqual({ mouthOpen: 0, vowel: 'neutral' });
+  });
+
+  it('maps eyeX/eyeY gaze, browLift, head rotation degrees, and expressions into Rig25DPose', () => {
+    // Looking right + up
+    const gazeRightUp = mapARKitToRig25DPose(
+      [
+        { categoryName: 'eyeLookInLeft', score: 0.8 },
+        { categoryName: 'eyeLookOutRight', score: 0.6 },
+        { categoryName: 'eyeLookUpLeft', score: 0.5 },
+        { categoryName: 'eyeLookUpRight', score: 0.5 },
+        { categoryName: 'browInnerUp', score: 0.8 },
+        { categoryName: 'eyeWideLeft', score: 0.85 },
+        { categoryName: 'eyeWideRight', score: 0.85 },
+      ],
+      {
+        // In HeadRotation radians: negative yaw = turn right, negative pitch = look up, negative roll = clockwise
+        headRotation: {
+          yaw: -(20 * Math.PI) / 180,
+          pitch: -(12 * Math.PI) / 180,
+          roll: -(8 * Math.PI) / 180,
+        },
+        breathing: 0.6,
+      },
+    );
+
+    expect(gazeRightUp.eyeX).toBeCloseTo(0.7, 4);
+    expect(gazeRightUp.eyeY).toBeCloseTo(0.5, 4);
+    expect(gazeRightUp.yaw).toBeCloseTo(20, 3);
+    expect(gazeRightUp.pitch).toBeCloseTo(12, 3);
+    expect(gazeRightUp.roll).toBeCloseTo(8, 3);
+    expect(gazeRightUp.browLift).toBeGreaterThan(0.4);
+    expect(gazeRightUp.expression).toBe('surprised');
+    expect(gazeRightUp.breathing).toBeCloseTo(0.6, 5);
+
+    // Looking left + down + furrowed brow + manual expression override
+    const gazeLeftDown = mapARKitToRig25DPose(
+      {
+        eyeLookOutLeft: 0.7,
+        eyeLookInRight: 0.9,
+        eyeLookDownLeft: 0.6,
+        eyeLookDownRight: 0.4,
+        browDownLeft: 0.8,
+        browDownRight: 0.8,
+      },
+      {
+        overrideExpression: 'blush',
+      },
+    );
+
+    expect(gazeLeftDown.eyeX).toBeCloseTo(-0.8, 4);
+    expect(gazeLeftDown.eyeY).toBeCloseTo(-0.5, 4);
+    expect(gazeLeftDown.browLift).toBeLessThan(-0.5);
+    expect(gazeLeftDown.expression).toBe('blush');
+
+    // Extreme head rotation clamping
+    const clamped = headRotationToRig25DDegrees({
+      yaw: 2.0,
+      pitch: -2.0,
+      roll: 2.0,
+    });
+    expect(clamped.yaw).toBe(-35);
+    expect(clamped.pitch).toBe(25);
+    expect(clamped.roll).toBe(-25);
+  });
+
+  it('converts DemoTrackingDriver frames to bounded Rig25DPose and damps smoothly', () => {
+    const driver = new DemoTrackingDriver({ talkingEnabled: true });
+    const frame = driver.sample(1.6);
+    const pose = trackingFrameToRig25DPose(frame, { overrideExpression: 'gentle_smile' });
+
+    expect(Math.abs(pose.yaw)).toBeLessThanOrEqual(35);
+    expect(Math.abs(pose.pitch)).toBeLessThanOrEqual(25);
+    expect(Math.abs(pose.roll)).toBeLessThanOrEqual(25);
+    expect(pose.expression).toBe('gentle_smile');
+    expect(['neutral', 'a', 'i', 'u', 'e', 'o']).toContain(pose.vowel);
+    expect(pose.breathing).toBeGreaterThanOrEqual(0);
+    expect(pose.breathing).toBeLessThanOrEqual(1);
+
+    const start = createNeutralRig25DPose();
+    const target: typeof start = {
+      ...start,
+      yaw: 24,
+      pitch: 12,
+      mouthOpen: 0.8,
+      vowel: 'a',
+      expression: 'surprised',
+    };
+    const mid = dampRig25DPose(start, target, 0.05, 16);
+    expect(mid.yaw).toBeGreaterThan(0);
+    expect(mid.yaw).toBeLessThan(24);
+    expect(mid.vowel).toBe('a');
+    expect(mid.expression).toBe('surprised');
   });
 });

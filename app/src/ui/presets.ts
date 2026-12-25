@@ -1,104 +1,139 @@
 import type {
   BackgroundMode,
-  EmotionPresetId,
+  ExpressionPreset,
+  NamedPosePreset,
   TrackingMode,
+  VowelShape,
 } from '../tracking/types';
-import type { CameraPose } from '../vfx/vnSceneManager';
+import { isNamedPosePreset } from '../tracking/types';
+
+export interface CameraFraming {
+  zoom: number;
+  panX: number;
+  panY: number;
+}
 
 export interface CameraPresetItem {
   id: string;
   label: string;
-  pose: CameraPose;
+  framing: CameraFraming;
   builtIn: boolean;
 }
 
-export interface EmotionOption {
-  id: EmotionPresetId;
+export interface ExpressionOption {
+  id: ExpressionPreset;
   hotkey: string;
   label: string;
+  viLabel: string;
   subtitle: string;
 }
 
-export const CUSTOM_CAMERA_PRESETS_KEY = 'nocturne_vrm_custom_camera_presets_v1';
+export interface QaPoseOption {
+  id: NamedPosePreset;
+  label: string;
+}
+
+export const CUSTOM_CAMERA_PRESETS_KEY =
+  'nocturne_25d_custom_camera_presets_v1';
 
 /**
- * Calibrated for 32° telephoto FOV on standard 1.64m mature VN humanoid coordinates
- * (eye level ≈ 1.48m, shoulders ≈ 1.24m) so both built-in heroine and dropped .vrm
- * models frame with poised visual-novel elegance.
+ * Built-in 2.5D camera framing presets calibrated to Rig25DStage
+ * (zoom = 1.0 fits full character cleanly; +panY shifts character downward to frame upper head).
  */
 export const BUILTIN_CAMERA_PRESETS: CameraPresetItem[] = [
   {
+    id: 'full-bust',
+    label: 'Full Bust',
+    builtIn: true,
+    framing: {
+      zoom: 1.0,
+      panX: 0,
+      panY: 0,
+    },
+  },
+  {
     id: 'portrait',
-    label: 'Portrait',
+    label: 'Portrait Close-up',
     builtIn: true,
-    pose: {
-      position: [0.02, 1.44, 0.74],
-      target: [0.0, 1.41, 0.0],
+    framing: {
+      zoom: 1.55,
+      panX: 0,
+      panY: 195,
     },
   },
   {
-    id: 'bust',
-    label: 'Bust VN',
+    id: 'upper-body',
+    label: 'Upper Body',
     builtIn: true,
-    pose: {
-      position: [0.03, 1.35, 1.24],
-      target: [0.0, 1.29, 0.0],
-    },
-  },
-  {
-    id: 'half-body',
-    label: 'Half Body',
-    builtIn: true,
-    pose: {
-      position: [0.06, 1.25, 1.74],
-      target: [0.0, 1.16, 0.0],
+    framing: {
+      zoom: 0.9,
+      panX: 0,
+      panY: -18,
     },
   },
 ];
 
-export const DEFAULT_CAMERA_PRESET = BUILTIN_CAMERA_PRESETS[1]; // Bust VN
+export const DEFAULT_CAMERA_PRESET = BUILTIN_CAMERA_PRESETS[0]; // Full Bust
 
-export const EMOTION_OPTIONS: EmotionOption[] = [
+export const EXPRESSION_OPTIONS: ExpressionOption[] = [
   {
-    id: 'gentleSmile',
+    id: 'calm',
     hotkey: '1',
+    label: 'Calm',
+    viLabel: 'Điềm tĩnh',
+    subtitle: 'Poised neutral VN gaze',
+  },
+  {
+    id: 'gentle_smile',
+    hotkey: '2',
     label: 'Gentle Smile',
-    subtitle: 'Soft concert-hall warmth',
+    viLabel: 'Cười nhẹ',
+    subtitle: 'Soft warm smile & subtle cheek glow',
+  },
+  {
+    id: 'blush',
+    hotkey: '3',
+    label: 'Blush',
+    viLabel: 'Đỏ mặt',
+    subtitle: 'Delicate rose cheek overlay',
   },
   {
     id: 'melancholic',
-    hotkey: '2',
+    hotkey: '4',
     label: 'Melancholic',
-    subtitle: 'Wistful early-2010s VN gaze',
-  },
-  {
-    id: 'softBlush',
-    hotkey: '3',
-    label: 'Soft Blush',
-    subtitle: 'Delicate rose cheek tint',
+    viLabel: 'U sầu',
+    subtitle: 'Wistful brow tilt & softened mouth',
   },
   {
     id: 'surprised',
-    hotkey: '4',
-    label: 'Surprised',
-    subtitle: 'Widened gaze & raised brows',
-  },
-  {
-    id: 'closedEyes',
     hotkey: '5',
-    label: 'Closed Eyes',
-    subtitle: 'Serene closed-eye poise',
+    label: 'Surprised',
+    viLabel: 'Ngạc nhiên',
+    subtitle: 'Widened almond eyes & lifted brows',
   },
-  {
-    id: 'neutral',
-    hotkey: '0',
-    label: 'Neutral',
-    subtitle: 'Natural live tracking',
-  },
+];
+
+export const QA_POSE_OPTIONS: QaPoseOption[] = [
+  { id: 'neutral', label: 'Neutral' },
+  { id: 'yaw_left', label: 'Yaw L' },
+  { id: 'yaw_right', label: 'Yaw R' },
+  { id: 'pitch_up', label: 'Pitch Up' },
+  { id: 'blink', label: 'Blink' },
+  { id: 'mouth_open', label: 'Mouth Open' },
+];
+
+export const VOWEL_OPTIONS: Array<{ id: VowelShape; label: string }> = [
+  { id: 'neutral', label: 'Neutral' },
+  { id: 'a', label: 'A' },
+  { id: 'i', label: 'I' },
+  { id: 'u', label: 'U' },
+  { id: 'e', label: 'E' },
+  { id: 'o', label: 'O' },
 ];
 
 export interface InitialQueryConfig {
   trackingMode: TrackingMode;
+  initialPosePreset: NamedPosePreset | null;
   backgroundMode: BackgroundMode;
   hudVisible: boolean;
   bootedWithHiddenHud: boolean;
@@ -107,13 +142,27 @@ export interface InitialQueryConfig {
 export function parseInitialQueryConfig(search: string): InitialQueryConfig {
   const params = new URLSearchParams(search);
 
-  const rawMode = params.get('mode')?.toLowerCase();
-  const trackingMode: TrackingMode =
-    rawMode === 'webcam' || rawMode === 'audio' || rawMode === 'demo'
-      ? rawMode
-      : 'demo';
+  const rawPose = params.get('pose')?.toLowerCase().trim() ?? '';
+  const initialPosePreset: NamedPosePreset | null = isNamedPosePreset(rawPose)
+    ? rawPose
+    : null;
 
-  const rawBg = params.get('bg')?.toLowerCase();
+  const rawMode = params.get('mode')?.toLowerCase().trim();
+  let trackingMode: TrackingMode;
+  if (initialPosePreset) {
+    trackingMode = 'pose';
+  } else if (
+    rawMode === 'demo' ||
+    rawMode === 'pose' ||
+    rawMode === 'webcam' ||
+    rawMode === 'audio'
+  ) {
+    trackingMode = rawMode;
+  } else {
+    trackingMode = 'demo';
+  }
+
+  const rawBg = params.get('bg')?.toLowerCase().trim();
   const backgroundMode: BackgroundMode =
     rawBg === 'transparent' || rawBg === 'chroma' || rawBg === 'piano'
       ? rawBg
@@ -124,6 +173,7 @@ export function parseInitialQueryConfig(search: string): InitialQueryConfig {
 
   return {
     trackingMode,
+    initialPosePreset,
     backgroundMode,
     hudVisible,
     bootedWithHiddenHud: !hudVisible,
@@ -141,7 +191,9 @@ export function buildObsBrowserSourceUrl(
   const url = new URL(origin);
   url.searchParams.set('bg', backgroundMode);
   url.searchParams.set('hud', '0');
-  url.searchParams.set('mode', trackingMode);
+  if (trackingMode !== 'demo') {
+    url.searchParams.set('mode', trackingMode);
+  }
   return url.toString();
 }
 
@@ -158,8 +210,9 @@ export function loadCustomCameraPresets(): CameraPresetItem[] {
         typeof item === 'object' &&
         typeof (item as CameraPresetItem).id === 'string' &&
         typeof (item as CameraPresetItem).label === 'string' &&
-        Array.isArray((item as CameraPresetItem).pose?.position) &&
-        Array.isArray((item as CameraPresetItem).pose?.target),
+        typeof (item as CameraPresetItem).framing?.zoom === 'number' &&
+        typeof (item as CameraPresetItem).framing?.panX === 'number' &&
+        typeof (item as CameraPresetItem).framing?.panY === 'number',
     );
   } catch {
     return [];
