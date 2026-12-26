@@ -12,7 +12,8 @@ from PIL import Image
 from psd_tools import PSDImage
 from skimage.metrics import structural_similarity as ssim
 
-from pipeline import slice_and_inpaint, upscale_and_matte
+from pipeline import export_cubism_template_psd, slice_and_inpaint, upscale_and_matte
+from pipeline.export_cubism_template_psd import CUBISM_EXPECTED_LAYERS, CUBISM_GROUP_ORDER
 from pipeline.export_psd import export_psd
 from pipeline.run_all import INOCHI_OUTPUT, PSD_OUTPUT, run_pipeline
 
@@ -25,9 +26,11 @@ def test_no_synthetic_drawing_functions_remain() -> None:
     """Hard ban on synthetic skin/sclera/eyelash drawing & repeated bilateral smudging."""
     src_slice = inspect.getsource(slice_and_inpaint)
     src_up = inspect.getsource(upscale_and_matte)
+    src_cubism = inspect.getsource(export_cubism_template_psd)
     for forbidden in ("fit_smooth_skin_field", "cv2.polylines", "bilateralFilter", "top_fade_c"):
         assert forbidden not in src_slice, f"Forbidden synthetic pattern found in slice_and_inpaint: {forbidden}"
         assert forbidden not in src_up, f"Forbidden smudging pattern found in upscale_and_matte: {forbidden}"
+        assert forbidden not in src_cubism, f"Forbidden synthetic pattern found in export_cubism_template_psd: {forbidden}"
 
 
 def test_bindings_json_schema_and_public_sync() -> None:
@@ -96,10 +99,24 @@ def test_psd_export_readable_via_psd_tools() -> None:
     psd = PSDImage.open(str(PSD_OUTPUT))
     assert psd.height >= 2048
     groups = [layer.name for layer in psd if layer.is_group()]
-    assert len(groups) >= 4
-    leaf_layers = [layer for layer in psd.descendants() if not layer.is_group()]
-    bindings = json.loads((LAYERS_DIR / "bindings.json").read_text(encoding="utf-8"))
-    assert len(leaf_layers) == len(bindings["parts"])
+    assert groups == CUBISM_GROUP_ORDER, f"Expected Cubism groups {CUBISM_GROUP_ORDER}, got {groups}"
+
+    layers_by_name = {
+        layer.name: layer for layer in psd.descendants() if not layer.is_group()
+    }
+    expected_all = [
+        name for g in CUBISM_GROUP_ORDER for name in CUBISM_EXPECTED_LAYERS[g]
+    ]
+    assert len(layers_by_name) == len(expected_all)
+
+    for req_name in expected_all:
+        assert req_name in layers_by_name, f"Missing Cubism Template PSD layer: {req_name}"
+        arr = layers_by_name[req_name].numpy()
+        assert arr is not None and arr.ndim == 3 and arr.shape[2] == 4
+        assert float(arr[..., 3].max()) > 0.0, f"Empty alpha on Cubism PSD layer: {req_name}"
+
+    # Blush should default to 0% opacity in the PSD so artists can toggle it in Cubism Editor
+    assert layers_by_name["Blush"].opacity == 0
 
 
 def test_inochi_template_valid() -> None:

@@ -113,30 +113,32 @@ describe('live2d/paramMapper', () => {
 describe('live2d/zipModelLoader', () => {
   it('strips shared root folders and macOS/Windows junk entries', () => {
     const normalized = normalizeZipEntryPaths([
-      '__MACOSX/Hiyori/._Hiyori.model3.json',
-      'Hiyori/.DS_Store',
-      'Hiyori/Hiyori.model3.json',
-      'Hiyori/Hiyori.moc3',
-      'Hiyori/Hiyori.2048/texture_00.png',
-      'Hiyori/motions/Hiyori_m01.motion3.json',
+      '__MACOSX/Kazusa/._Kazusa.model3.json',
+      'Kazusa/.DS_Store',
+      'Kazusa/Kazusa.model3.json',
+      'Kazusa/Kazusa.moc3',
+      'Kazusa/Kazusa.2048/texture_00.png',
+      'Kazusa/motions/Kazusa_m01.motion3.json',
     ]);
 
     expect(Array.from(normalized.values())).toEqual([
-      'Hiyori.model3.json',
-      'Hiyori.moc3',
-      'Hiyori.2048/texture_00.png',
-      'motions/Hiyori_m01.motion3.json',
+      'Kazusa.model3.json',
+      'Kazusa.moc3',
+      'Kazusa.2048/texture_00.png',
+      'motions/Kazusa_m01.motion3.json',
     ]);
   });
 
   it('finds the shallowest .model3.json and derives model name cleanly', () => {
     const found = findModel3JsonPath([
       'extra/nested/Other.model3.json',
-      'Haru.model3.json',
-      'Haru.moc3',
+      'Kazusa.model3.json',
+      'Kazusa.moc3',
     ]);
-    expect(found).toBe('Haru.model3.json');
-    expect(deriveModelNameFromPath('models/Haru/Haru.model3.json')).toBe('Haru');
+    expect(found).toBe('Kazusa.model3.json');
+    expect(deriveModelNameFromPath('models/Kazusa/Kazusa.model3.json')).toBe(
+      'Kazusa',
+    );
   });
 
   it('extracts a real JSZip archive into File[] with normalized webkitRelativePath', async () => {
@@ -181,20 +183,26 @@ describe('live2d/zipModelLoader', () => {
 });
 
 describe('live2d/types model registry', () => {
-  it('defaults to Hiyori (Live2D Cubism 4) and includes Haru and Kazusa 2.5D Fallback', () => {
-    expect(DEFAULT_AVATAR_MODEL_ID).toBe('hiyori');
+  it('defaults to Touma Kazusa (2.5D Preview) and registers local Kazusa Live2D Cubism 4', () => {
+    expect(DEFAULT_AVATAR_MODEL_ID).toBe('kazusa_25d');
     expect(BUILTIN_AVATAR_MODELS.map((m) => m.id)).toEqual([
-      'hiyori',
-      'haru',
       'kazusa_25d',
+      'kazusa_live2d',
     ]);
-    expect(isBuiltInAvatarModelId('hiyori')).toBe(true);
-    expect(isBuiltInAvatarModelId('haru')).toBe(true);
     expect(isBuiltInAvatarModelId('kazusa_25d')).toBe(true);
+    expect(isBuiltInAvatarModelId('kazusa_live2d')).toBe(true);
+    expect(isBuiltInAvatarModelId('hiyori')).toBe(false);
+    expect(isBuiltInAvatarModelId('haru')).toBe(false);
     expect(isBuiltInAvatarModelId('unknown')).toBe(false);
 
-    const hiyori = getBuiltInAvatarModel('hiyori');
-    expect(hiyori.engine).toBe('live2d-cubism');
-    expect(hiyori.modelUrl).toBe('/live2d/models/Hiyori/Hiyori.model3.json');
+    const kazusa25d = getBuiltInAvatarModel('kazusa_25d');
+    expect(kazusa25d.engine).toBe('rig25d');
+    expect(kazusa25d.modelUrl).toBe('/character/bindings.json');
+
+    const kazusaLive2d = getBuiltInAvatarModel('kazusa_live2d');
+    expect(kazusaLive2d.engine).toBe('live2d-cubism');
+    expect(kazusaLive2d.modelUrl).toBe(
+      '/live2d/models/Kazusa/Kazusa.model3.json',
+    );
   });
 });

@@ -1,6 +1,24 @@
 # Visual QA Report — Nocturne Live2D Cubism 4/5 & 2.5D VTuber Studio
 
-## v3.0 Real Live2D Cubism 4/5 Studio Verification (Active Default Engine)
+## v3.1 Kazusa-First Studio & 25-Layer Live2D Cubism Template PSD Verification (Current)
+
+### 1. Executive Summary
+All automated verification gates for the **Touma Kazusa-First Studio** (default boot directly into `kazusa_25d` with full Live2D Cubism 4/5 `.moc3`/`.zip` hot-swap preserved, Hiyori/Haru removed) and the **25-Layer Live2D Cubism Editor "Apply Template" PSD** (`assets/exports/character_live2d_ready.psd`) have **PASSED 100%**.
+
+| Gate | Requirement | Measured Result | Status |
+| :--- | :--- | :--- | :---: |
+| **Python Pipeline & Cubism PSD Tests** | `.venv/bin/pytest pipeline/test_pipeline.py -v` | **7/7 PASSED** (`1356×2160` RGBA, **8 groups / 25 non-empty layers** verified via `psd-tools`, `Blush` opacity=0, zero synthetic drawing) | **PASS** |
+| **TypeScript Strict Check** | `cd app && npx tsc --noEmit` | **0 errors** | **PASS** |
+| **Vitest Unit Tests** | `cd app && npm test` | **8 test files / 61/61 tests PASSED** | **PASS** |
+| **Production Build** | `cd app && npm run build` | Clean Vite production build (`dist/` built in 12.62s) | **PASS** |
+| **Default Boot (`?mode=demo&bg=piano`)** | `ready === true`, `modelId === 'kazusa_25d'`, 0 errors | `ready: true`, `engine: 'rig25d'`, `modelId: 'kazusa_25d'` (Touma Kazusa), **0 console errors, 0 `pageerror`, 0 HTTP ≥ 400** (no Hiyori/Haru/Kazusa 404s) | **PASS** |
+| **Neutral Pixel Fidelity (`?debug=1&pose=neutral`)** | `SSIM(face_roi) >= 0.98` | **`0.99597`** (`dx=0, dy=0`, threshold `0.98`) | **PASS** |
+| **HUD & Cubism PSD Visual Audit** | Clean Kazusa HUD + 25-layer PSD composite | Verified `/tmp/qa_kazusa_default_hud.png`, `/tmp/qa_kazusa_neutral.png`, and `/tmp/cubism_psd_audit.png` — spotless `FaceBase`, decontaminated `HairFront`, clean Kazusa-only UI & Cubism import CTAs | **PASS** |
+| **Zero Lingering Preview Servers** | Port `4186` clean after QA | Confirmed temporary `vite preview` on port `4186` terminated cleanly (`PORT_4186_IN_USE: False`) | **PASS** |
+
+---
+
+## v3.0 Real Live2D Cubism 4/5 Studio Verification (Historical)
 
 ### 1. Executive Summary
 All automated verification gates for the **Real Live2D Cubism 4/5 WebAssembly Engine** (`untitled-pixi-live2d-engine` + PixiJS v8 + official `live2dcubismcore.min.js`), bundled offline models (**Hiyori** & **Haru**), dual-engine model switcher (**Kazusa 2.5D Fallback**), headless Playwright 7-capture visual audit, HUD inspection, and OBS transparent/chroma checks have **PASSED 100%**.

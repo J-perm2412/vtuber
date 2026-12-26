@@ -6,92 +6,103 @@
 ## 1. Architecture Overview / Tổng quan kiến trúc
 
 **English:**
-This Studio runs on the **official Live2D Cubism 4/5 Core WebAssembly runtime** (`app/public/live2d/live2dcubismcore.min.js`) integrated with **PixiJS v8** via `untitled-pixi-live2d-engine` (`@pixi/sound` for motion audio, `jszip` for in-browser `.zip` extraction).
+This Studio runs on the **official Live2D Cubism 4/5 Core WebAssembly runtime** (`app/public/live2d/live2dcubismcore.min.js`) integrated with **PixiJS v8** via `untitled-pixi-live2d-engine` (`@pixi/sound` for motion audio, `jszip` for in-browser `.zip` extraction), with **Touma Kazusa** as the sole default character:
 
-- **100% Local / Offline Ready:** Both the Cubism Core runtime and two official Live2D Cubism 4 sample models are bundled locally under `app/public/live2d/`:
-  - **Hiyori** (`/live2d/models/Hiyori/Hiyori.model3.json`) — Cubism 4 model with physics (`Hiyori.physics3.json`), pose, and 10 motions (`Idle`, `TapBody`).
-  - **Haru** (`/live2d/models/Haru/Haru.model3.json`) — Cubism 4 model with physics (`Haru.physics3.json`), 8 expressions (`F01`–`F08`), and 6 motions with audio.
+- **100% Local / Offline Ready:** Boots immediately into Touma Kazusa's 2.5D preview rig and supports instant hot-switching to your exported **Kazusa Live2D Cubism 4/5 `.moc3`** model (`/live2d/models/Kazusa/Kazusa.model3.json` or drag-and-drop `.zip`).
 - **Standard Cubism Parameter Binding:** Real-time MediaPipe FaceLandmarker tracking drives standard Cubism parameters (`ParamAngleX/Y/Z`, `ParamEyeLOpen/ROpen`, `ParamEyeBallX/Y`, `ParamMouthOpenY`, `ParamMouthForm`, `ParamBodyAngleX`, `ParamBreath`, plus Cubism physics).
 
 **Tiếng Việt:**
-Studio hiện chạy trực tiếp trên **Live2D Cubism 4/5 Core WebAssembly runtime chính thức** (`app/public/live2d/live2dcubismcore.min.js`), kết hợp **PixiJS v8** thông qua `untitled-pixi-live2d-engine` (cùng `@pixi/sound` cho âm thanh motion và `jszip` để giải nén `.zip` ngay trên trình duyệt).
+Studio chạy trực tiếp trên **Live2D Cubism 4/5 Core WebAssembly runtime chính thức** (`app/public/live2d/live2dcubismcore.min.js`), kết hợp **PixiJS v8** thông qua `untitled-pixi-live2d-engine` (cùng `@pixi/sound` cho âm thanh motion và `jszip` để giải nén `.zip` ngay trên trình duyệt), với **Touma Kazusa** là nhân vật mặc định duy nhất:
 
-- **Chạy 100% nội bộ / Offline:** Cả Cubism Core runtime và 2 model mẫu chính thức của Live2D Cubism 4 đã được tải sẵn trong `app/public/live2d/`:
-  - **Hiyori** (`/live2d/models/Hiyori/Hiyori.model3.json`) — Model Cubism 4 đầy đủ physics, pose và 10 motions (`Idle`, `TapBody`).
-  - **Haru** (`/live2d/models/Haru/Haru.model3.json`) — Model Cubism 4 đầy đủ physics, 8 biểu cảm (`F01`–`F08`) và 6 motions kèm âm thanh.
+- **Chạy 100% nội bộ / Offline:** Khởi động trực tiếp vào Touma Kazusa 2.5D và hỗ trợ chuyển tức thì sang model **Kazusa Live2D Cubism 4/5 `.moc3`** của bạn (`/live2d/models/Kazusa/Kazusa.model3.json` hoặc kéo-thả file `.zip`).
 - **Ánh xạ tham số chuẩn Cubism:** MediaPipe FaceLandmarker điều khiển trực tiếp các tham số chuẩn Live2D (`ParamAngleX/Y/Z`, `ParamEyeLOpen/ROpen`, `ParamEyeBallX/Y`, `ParamMouthOpenY`, `ParamMouthForm`, `ParamBodyAngleX`, `ParamBreath` và bộ mô phỏng vật lý Cubism).
 
 ---
 
-## 2. Rigging & Exporting Touma Kazusa (`character_live2d_ready.psd`)
-## Hướng dẫn Rig & Xuất model Touma Kazusa từ file PSD có sẵn
+## 2. 5-Minute Workflow: Auto-Rig Touma Kazusa with Live2D Cubism Editor (`Apply Template`)
+## Quy trình 5 phút: Tự động Rig Touma Kazusa bằng Live2D Cubism Editor (`Apply Template`)
 
-**English:**
-The pipeline has already exported a clean, 18-layer grouped PSD of Touma Kazusa at:
-```
+The pipeline exports a dedicated, **Live2D Cubism Editor "Apply Template"-ready PSD** (`1356×2160` RGBA, **8 groups / 25 clean layers**) sliced directly from the official Touma Kazusa sprites at:
+```text
 assets/exports/character_live2d_ready.psd
 ```
 
-Follow these steps to turn it into a native `.moc3` Live2D model and run it inside this Studio:
+### Layer-to-Template Mapping Table / Bảng ánh xạ Layer cho `Apply Template`
+
+| PSD Group (Bottom → Top) | Layer Name in PSD | Cubism Female Standard Template Part / Bộ phận trong Template | Default Opacity |
+| --- | --- | --- | --- |
+| `Hair_Back` | `HairBack` | Back Hair / Tóc sau | 100% |
+| `Body` | `BodyTorso` | Body / Thân áo & vai | 100% |
+| `Body` | `Neck` | Neck / Cổ | 100% |
+| `Body` | `ChinShadow` | Neck Shadow / Bóng dưới cằm | 70% |
+| `Head_Base` | `Ear_L`, `Ear_R` | Ear L / Ear R (Tai trái / phải) | 100% |
+| `Head_Base` | `FaceBase` | Face / Khuôn mặt sạch (đã inpaint sau tóc mái & mắt) | 100% |
+| `Mouth` | `MouthInside` | Mouth Inside / Khoang miệng mở | 100% |
+| `Mouth` | `MouthLower` | Lower Lip / Môi dưới | 100% |
+| `Mouth` | `MouthUpper` | Upper Lip / Môi trên (miệng khép chuẩn) | 100% |
+| `Eye_L` | `EyeWhite_L` | Left Sclera / Tròng trắng mắt trái | 100% |
+| `Eye_L` | `Iris_L` | Left Iris (Clip to `EyeWhite_L`) / Mống mắt trái | 100% |
+| `Eye_L` | `EyeLidLower_L` | Left Lower Eyelid / Mi mắt dưới trái | 100% |
+| `Eye_L` | `EyeLashUpper_L` | Left Upper Eyelash / Lông mi trên trái | 100% |
+| `Eye_R` | `EyeWhite_R` | Right Sclera / Tròng trắng mắt phải | 100% |
+| `Eye_R` | `Iris_R` | Right Iris (Clip to `EyeWhite_R`) / Mống mắt phải | 100% |
+| `Eye_R` | `EyeLidLower_R` | Right Lower Eyelid / Mi mắt dưới phải | 100% |
+| `Eye_R` | `EyeLashUpper_R` | Right Upper Eyelash / Lông mi trên phải | 100% |
+| `Head_Features` | `Blush` | Cheek Blush / Má hồng (mặc định ẩn để bật/tắt tùy ý) | 0% |
+| `Head_Features` | `Nose` | Nose / Mũi | 100% |
+| `Head_Features` | `EyeBrow_L`, `EyeBrow_R` | Left / Right Eyebrow (Lông mày trái / phải) | 100% |
+| `Hair_Front` | `HairSide_L`, `HairSide_R` | Side Hair L / R (Tóc mai dài hai bên) | 100% |
+| `Hair_Front` | `HairFront` | Front Bangs & Crown / Tóc mái trước | 100% |
+
+---
+
+### English — Exact 5-Minute Steps (Live2D Cubism Editor Free, Windows)
 
 1. **Install Live2D Cubism Editor (Free version works):**
-   Download from [live2d.com/en/download/cubism-editor](https://www.live2d.com/en/download/cubism-editor/).
-2. **Import the PSD:**
-   Drag and drop `assets/exports/character_live2d_ready.psd` directly into Cubism Editor. All 18 grouped layers (face base, brows, left/right eye whites, irises, upper/lower eyelids, mouth, bangs, left/right sidelocks, back hair, neck/torso) will be imported as ArtMeshes automatically.
-3. **Auto-Mesh & Rig Core Parameters:**
-   - Select all ArtMeshes → **Auto-generate Mesh** (Standard or Heavy for hair/eyes).
-   - Bind standard parameters (matching this Studio's tracker):
-     - Head rotation: `ParamAngleX`, `ParamAngleY`, `ParamAngleZ`
-     - Eyes & gaze: `ParamEyeLOpen`, `ParamEyeROpen`, `ParamEyeBallX`, `ParamEyeBallY`
-     - Mouth: `ParamMouthOpenY`, `ParamMouthForm`
-     - Body & breathing: `ParamBodyAngleX`, `ParamBreath`
-   - *(Optional)* Configure **Modeling → Open Physics/Scene Blending Settings** for bangs and long sidelock physics, then export `.physics3.json`.
-4. **Export for Embedded Use (Cubism 4 / 5):**
-   - Go to **File → Export For Runtime → Export as moc3 file**.
-   - Target version: **SDK 4.0 / 4.2 / 5.0**.
-   - Ensure **Export Model Settings file (`.model3.json`)** and **Export Texture Atlas** are checked.
-   - Save into a folder (e.g. `Kazusa_Live2D/`). Your folder should contain:
+   Download and install from [live2d.com/en/download/cubism-editor](https://www.live2d.com/en/download/cubism-editor/).
+2. **Open the PSD:**
+   Drag and drop `assets/exports/character_live2d_ready.psd` directly into Cubism Editor. All 8 groups and 25 clean RGBA layers will import automatically as ArtMeshes.
+3. **Auto-Rig via `Apply Template` (2 minutes):**
+   - Click **`File → Apply Template`**.
+   - Select a **Female Standard** template (e.g. *Standard Female* / *Hiyori-style* template).
+   - In the Template Mapping preview window, match our exact layer names (`FaceBase`, `HairFront`, `HairSide_L/R`, `EyeWhite_L/R`, `Iris_L/R`, `EyeLashUpper_L/R`, `EyeBrow_L/R`, `MouthInside`, `MouthUpper`, `MouthLower`, `Neck`, `BodyTorso`, `HairBack`) using the table above.
+   - Click **OK** — Cubism automatically generates meshes, deformers, head XYZ angles, blinking, eye gaze clipping, lip-sync, and hair physics!
+4. **Preview with Physics:**
+   - Open **`Modeling → Open Physics/Scene Blending Settings`** to test head movement, blinking, mouth movement, and smooth swaying on `HairFront`, `HairSide_L/R`, and `HairBack`.
+5. **Export as `.moc3` & Load into Studio:**
+   - Click **`File → Export For Runtime → Export as moc3 file`** (SDK 4.0 / 4.2 / 5.0).
+   - Check **Export Model Settings file (`.model3.json`)**, **Export Texture Atlas**, and **Export Physics settings file (`.physics3.json`)**.
+   - **Option A (Permanent built-in model):** Save directly into `app/public/live2d/models/Kazusa/` with the main settings file named `Kazusa.model3.json`:
      ```text
-     Kazusa_Live2D/
+     app/public/live2d/models/Kazusa/
      ├── Kazusa.model3.json
      ├── Kazusa.moc3
-     ├── Kazusa.physics3.json   (optional)
-     ├── Kazusa.cdi3.json       (optional)
+     ├── Kazusa.physics3.json
      └── Kazusa.2048/
          └── texture_00.png
      ```
-5. **Load into the Studio:**
-   - Zip the `Kazusa_Live2D/` folder into `Kazusa_Live2D.zip` (or keep it as a folder).
-   - **Drag and drop** the `.zip` archive (or model folder) directly onto the Studio viewport in your browser.
-   - The Studio extracts the archive in-memory via `JSZip` and boots Kazusa immediately on the official Live2D Cubism WebAssembly engine!
+   - **Option B (Instant browser drag-and-drop):** Zip the exported folder (e.g. `Kazusa_Live2D.zip`) and **drag and drop** it straight onto the VTuber Studio web app! The Studio extracts it locally in RAM via `JSZip` and boots Kazusa immediately on the official Live2D Cubism Core WebAssembly engine.
 
-**Tiếng Việt:**
-Pipeline đã xuất sẵn file PSD phân tách 18 layer theo nhóm của nhân vật Touma Kazusa tại:
-```
-assets/exports/character_live2d_ready.psd
-```
+---
 
-Các bước để rig và chạy Kazusa bằng Live2D Cubism chính thức:
+### Tiếng Việt — Quy trình 5 phút chi tiết (Live2D Cubism Editor bản Free, Windows)
 
-1. **Cài đặt Live2D Cubism Editor (bản Free dùng được đầy đủ):**
+1. **Cài đặt Live2D Cubism Editor (bản Free dùng đầy đủ):**
    Tải tại [live2d.com/en/download/cubism-editor](https://www.live2d.com/en/download/cubism-editor/).
 2. **Mở file PSD:**
-   Kéo thả `assets/exports/character_live2d_ready.psd` trực tiếp vào Cubism Editor. Toàn bộ 18 layer đã phân nhóm (mặt, lông mày, tròng trắng/mống mắt/mí mắt trái-phải, miệng, tóc mái, tóc mai hai bên, tóc sau, cổ/áo) sẽ tự động chuyển thành ArtMesh.
-3. **Tạo lưới (Auto-Mesh) & Gán tham số chuẩn:**
-   - Chọn tất cả ArtMesh → **Auto-generate Mesh** (chọn mức Standard hoặc Heavy cho mắt và tóc).
-   - Gán các tham số chuẩn (khớp 100% với bộ tracking của Studio):
-     - Xoay đầu: `ParamAngleX`, `ParamAngleY`, `ParamAngleZ`
-     - Mắt & ánh nhìn: `ParamEyeLOpen`, `ParamEyeROpen`, `ParamEyeBallX`, `ParamEyeBallY`
-     - Miệng: `ParamMouthOpenY`, `ParamMouthForm`
-     - Cơ thể & nhịp thở: `ParamBodyAngleX`, `ParamBreath`
-   - *(Tùy chọn)* Thiết lập vật lý tóc trong **Modeling → Open Physics/Scene Blending Settings** để xuất thêm `.physics3.json`.
-4. **Xuất file Runtime (`.moc3` + `.model3.json`):**
-   - Chọn **File → Export For Runtime → Export as moc3 file**.
-   - Chọn phiên bản **SDK 4.0 / 4.2 / 5.0**.
-   - Tích chọn **Export Model Settings file (`.model3.json`)** và **Export Texture Atlas**.
-5. **Nạp trực tiếp vào Studio:**
-   - Nén thư mục vừa xuất thành file `.zip` (hoặc giữ nguyên thư mục).
-   - **Kéo thả file `.zip` hoặc thư mục model** trực tiếp vào cửa sổ trình duyệt của Studio. Studio sẽ tự động giải nén trên RAM bằng `JSZip` và chạy Kazusa ngay lập tức trên engine Live2D Cubism thật!
+   Kéo thả `assets/exports/character_live2d_ready.psd` trực tiếp vào Cubism Editor. Toàn bộ 8 nhóm và 25 layer RGBA sạch (mặt đã inpaint sạch không bóng ma, tóc mái, tóc mai, mắt tách tròng trắng/mống mắt/lông mi, lông mày, mũi, miệng 3 lớp, cổ, thân áo, tóc sau) sẽ tự động chuyển thành ArtMesh.
+3. **Tự động Rig bằng `Apply Template` (2 phút):**
+   - Chọn **`File → Apply Template`**.
+   - Chọn mẫu **Female Standard** (mẫu nhân vật nữ tiêu chuẩn).
+   - Trong cửa sổ ánh xạ, ghép các layer của Kazusa (`FaceBase`, `HairFront`, `HairSide_L/R`, `EyeWhite_L/R`, `Iris_L/R`, `EyeLashUpper_L/R`, `EyeBrow_L/R`, `Mouth*`, `Neck`, `BodyTorso`, `HairBack`) theo đúng bảng ở trên.
+   - Nhấn **OK** — Cubism sẽ tự động tạo lưới, deformer xoay đầu XYZ, chớp mắt, đảo mắt, nhép miệng và vật lý tóc!
+4. **Kiểm tra Physics (Vật lý tóc & chuyển động):**
+   - Mở **`Modeling → Open Physics/Scene Blending Settings`** để kéo chuột kiểm tra độ mượt của tóc mái, hai lọn tóc mai dài và tóc sau.
+5. **Xuất file `.moc3` & Nạp thẳng vào Studio:**
+   - Chọn **`File → Export For Runtime → Export as moc3 file`** (SDK 4.0 / 4.2 / 5.0).
+   - Tích chọn **Export Model Settings file (`.model3.json`)**, **Export Texture Atlas**, và **Export Physics settings file (`.physics3.json`)**.
+   - **Cách A (Tích hợp sẵn vào Studio):** Lưu trực tiếp vào thư mục `app/public/live2d/models/Kazusa/` với tên file chính là `Kazusa.model3.json`.
+   - **Cách B (Kéo thả tức thì trên trình duyệt):** Nén thư mục vừa xuất thành file `.zip` rồi **kéo thả trực tiếp** vào cửa sổ trình duyệt của VTuber Studio. Studio sẽ tự giải nén trên RAM bằng `JSZip` và chạy Kazusa ngay lập tức trên Live2D Cubism Core thật!
 
 ---
 

@@ -24,8 +24,8 @@ export function isIgnoredArchiveEntry(rawPath: string): boolean {
 
 /**
  * Filters macOS/Windows junk entries and strips a single shared top-level root folder
- * (e.g. `Hiyori/Hiyori.model3.json` -> `Hiyori.model3.json`) while preserving
- * internal relative subfolders (`Hiyori.2048/texture_00.png`).
+ * (e.g. `Kazusa/Kazusa.model3.json` -> `Kazusa.model3.json`) while preserving
+ * internal relative subfolders (`Kazusa.2048/texture_00.png`).
  */
 export function normalizeZipEntryPaths(rawPaths: string[]): Map<string, string> {
   const validEntries: Array<{ raw: string; clean: string }> = [];

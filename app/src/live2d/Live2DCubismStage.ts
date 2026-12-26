@@ -89,8 +89,8 @@ export class Live2DCubismStage {
   private paramIndexMap = new Map<string, number>();
   private lastAppliedParams: Record<string, number> = {};
 
-  private modelId: AvatarModelId = 'hiyori';
-  private modelName = 'Hiyori';
+  private modelId: AvatarModelId = 'kazusa_live2d';
+  private modelName = 'Touma Kazusa';
   private availableMotions: NativeMotionGroupInfo[] = [];
   private availableExpressions: string[] = [];
   private activeNativeMotionGroup: string | null = null;
@@ -119,7 +119,10 @@ export class Live2DCubismStage {
   public async init(
     container: HTMLElement,
     initialModelSource: string | File[],
-    meta: LoadModelMeta = { modelId: 'hiyori', modelName: 'Hiyori' },
+    meta: LoadModelMeta = {
+      modelId: 'kazusa_live2d',
+      modelName: 'Touma Kazusa',
+    },
   ): Promise<void> {
     assertCubismCoreLoaded();
     ensureCubismEngineBootstrapped();

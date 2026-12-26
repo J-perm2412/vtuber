@@ -80,16 +80,17 @@ export function TopBar({
             </span>
           </div>
 
-          {telemetry.isCustomSource && (
+          {(telemetry.isCustomSource ||
+            telemetry.engine === 'live2d-cubism') && (
             <button
               id="btn-restore-builtin-rig"
               type="button"
               onClick={onRestoreBuiltInRig}
-              title="Switch back to built-in Hiyori (Live2D Cubism 4)"
+              title="Switch back to Touma Kazusa (2.5D Preview)"
               className="ml-0.5 inline-flex items-center gap-1 rounded-md px-2 py-1 text-[11px] text-[#98a8c4] transition-colors hover:bg-white/[0.08] hover:text-[#f2f4f9]"
             >
               <RotateCcw className="h-3 w-3" />
-              <span className="hidden md:inline">Default Model</span>
+              <span className="hidden md:inline">Kazusa 2.5D</span>
             </button>
           )}
         </div>

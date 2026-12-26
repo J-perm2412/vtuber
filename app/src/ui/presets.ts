@@ -180,16 +180,19 @@ export function parseInitialQueryConfig(search: string): InitialQueryConfig {
   };
 }
 
-export type InitialModelQueryId = 'hiyori' | 'haru' | 'kazusa_25d';
+export type InitialModelQueryId = 'kazusa_25d' | 'kazusa_live2d';
 
 export function parseInitialModelId(search: string): InitialModelQueryId {
   const params = new URLSearchParams(search);
   const rawModel = params.get('model')?.toLowerCase().trim();
-  if (rawModel === 'haru') return 'haru';
-  if (rawModel === 'kazusa' || rawModel === 'kazusa_25d' || rawModel === '25d') {
-    return 'kazusa_25d';
+  if (
+    rawModel === 'kazusa_live2d' ||
+    rawModel === 'live2d' ||
+    rawModel === 'cubism'
+  ) {
+    return 'kazusa_live2d';
   }
-  return 'hiyori';
+  return 'kazusa_25d';
 }
 
 export function buildObsBrowserSourceUrl(

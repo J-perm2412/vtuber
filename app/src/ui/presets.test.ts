@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import {
   buildObsBrowserSourceUrl,
   EXPRESSION_OPTIONS,
+  parseInitialModelId,
   parseInitialQueryConfig,
 } from './presets';
 
@@ -15,6 +16,14 @@ describe('ui/presets query parsing & OBS URL builder', () => {
       hudVisible: true,
       bootedWithHiddenHud: false,
     });
+  });
+
+  it('defaults to Touma Kazusa 2.5D Preview and supports ?model=kazusa_live2d', () => {
+    expect(parseInitialModelId('')).toBe('kazusa_25d');
+    expect(parseInitialModelId('?model=kazusa_25d')).toBe('kazusa_25d');
+    expect(parseInitialModelId('?model=kazusa_live2d')).toBe('kazusa_live2d');
+    expect(parseInitialModelId('?model=live2d')).toBe('kazusa_live2d');
+    expect(parseInitialModelId('?model=unknown')).toBe('kazusa_25d');
   });
 
   it('switches automatically to static pose mode when ?pose= preset is specified', () => {

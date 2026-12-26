@@ -19,11 +19,10 @@ import {
   Waves,
 } from 'lucide-react';
 import type { Live2DModelDescriptor } from '../adapters/live2dAdapter';
-import {
-  BUILTIN_AVATAR_MODELS,
-  type AvatarModelId,
-  type BuiltInAvatarModelId,
-  type NativeMotionGroupInfo,
+import type {
+  AvatarModelId,
+  BuiltInAvatarModelId,
+  NativeMotionGroupInfo,
 } from '../live2d/types';
 import { MOTION_PRESET_LIST, type MotionPresetId } from '../rig25d';
 import type {
@@ -326,57 +325,92 @@ export function ControlPanel({
         {/* TAB 1: TRACKING & POSE LAB */}
         {activeTab === 'tracking' && (
           <div className="space-y-4">
-            {/* Avatar Model Switcher (Live2D Cubism 4 primary + 2.5D Fallback + .zip/.model3.json import) */}
+            {/* Touma Kazusa Status Card & Live2D Cubism 4/5 Import */}
             <div>
               <div className="flex items-center justify-between">
-                <SectionLabel>Avatar Model</SectionLabel>
+                <SectionLabel>Character &amp; Engine</SectionLabel>
                 <span className="mb-2 inline-flex items-center gap-1 text-[10px] text-[#7f8da6]">
                   <User className="h-3 w-3" />
-                  {isSwitchingModel ? 'Loading...' : telemetry.engine === 'live2d-cubism' ? 'Cubism 4/5' : '2.5D Rig'}
+                  {isSwitchingModel
+                    ? 'Loading...'
+                    : telemetry.engine === 'live2d-cubism'
+                      ? 'Cubism 4/5'
+                      : '2.5D Preview'}
                 </span>
               </div>
-              <div className="space-y-1.5">
-                {BUILTIN_AVATAR_MODELS.map((model) => {
-                  const selected = activeModelId === model.id;
-                  return (
-                    <button
-                      key={model.id}
-                      id={`avatar-model-${model.id}`}
-                      type="button"
-                      disabled={isSwitchingModel}
-                      onClick={() => onSelectBuiltInModel(model.id)}
-                      title={model.description}
-                      className={`flex w-full items-center justify-between rounded-xl border px-3 py-2 text-left transition-colors ${
-                        selected
-                          ? 'border-[#4fd0e8]/50 bg-[#15234a]/85 text-[#f5f8ff]'
-                          : 'border-white/[0.07] bg-white/[0.02] text-[#c5d1e3] hover:bg-white/[0.06] hover:text-white'
-                      } ${isSwitchingModel ? 'opacity-65 cursor-wait' : ''}`}
-                    >
-                      <span className="truncate text-xs font-medium">
-                        {model.label}
-                      </span>
-                      <span
-                        className={`font-mono-num shrink-0 rounded-md px-1.5 py-0.5 text-[10px] ${
-                          selected
-                            ? 'bg-[#4fd0e8]/20 text-[#4fd0e8]'
-                            : 'bg-white/[0.06] text-[#8d9cb4]'
-                        }`}
-                      >
-                        {model.badge}
-                      </span>
-                    </button>
-                  );
-                })}
+
+              <div className="space-y-2.5 rounded-xl border border-white/[0.08] bg-white/[0.025] p-3">
+                <div className="flex items-start justify-between gap-2">
+                  <div className="min-w-0">
+                    <div className="truncate text-xs font-semibold text-[#f5f8ff]">
+                      {activeModelId === 'custom_live2d'
+                        ? telemetry.rigLabel
+                        : 'Touma Kazusa'}
+                    </div>
+                    <div className="mt-0.5 text-[11px] text-[#8d9cb4]">
+                      {telemetry.engine === 'live2d-cubism'
+                        ? 'Official Live2D Cubism Core WASM'
+                        : `${telemetry.layerCount || 18}-layer PixiJS v8 Artwork Rig`}
+                    </div>
+                  </div>
+                  <span
+                    className={`font-mono-num shrink-0 rounded-md border px-1.5 py-0.5 text-[10px] font-medium ${
+                      telemetry.engine === 'live2d-cubism'
+                        ? 'border-[#4fd0e8]/45 bg-[#15234a] text-[#4fd0e8]'
+                        : 'border-white/[0.08] bg-white/[0.05] text-[#b8c6dc]'
+                    }`}
+                  >
+                    {telemetry.engine === 'live2d-cubism'
+                      ? 'Live2D Cubism 4 Active'
+                      : '2.5D Preview'}
+                  </span>
+                </div>
+
                 <button
                   id="btn-import-live2d-panel"
                   type="button"
                   disabled={isSwitchingModel}
                   onClick={onOpenModelPicker}
-                  className="flex w-full items-center justify-center gap-1.5 rounded-xl border border-dashed border-[#7a8cff]/40 bg-[#7a8cff]/[0.07] px-3 py-2 text-[11px] font-medium text-[#d8e3ff] transition-colors hover:border-[#7a8cff]/70 hover:bg-[#7a8cff]/[0.14] hover:text-white"
+                  className="flex w-full items-center justify-center gap-1.5 rounded-xl border border-[#4fd0e8]/40 bg-[#15234a]/80 px-3 py-2 text-[11px] font-medium text-[#edf6ff] transition-colors hover:border-[#4fd0e8]/70 hover:bg-[#15234a] hover:text-white disabled:cursor-wait disabled:opacity-65"
                 >
-                  <FolderOpen className="h-3.5 w-3.5 text-[#7a8cff]" />
-                  <span>Import Live2D .zip / .model3.json</span>
+                  <FolderOpen className="h-3.5 w-3.5 text-[#4fd0e8]" />
+                  <span>Import Kazusa Live2D (.zip / .model3.json)</span>
                 </button>
+
+                {telemetry.engine === 'live2d-cubism' ? (
+                  <button
+                    id="avatar-model-kazusa_25d"
+                    type="button"
+                    disabled={isSwitchingModel}
+                    onClick={() => onSelectBuiltInModel('kazusa_25d')}
+                    className="flex w-full items-center justify-center gap-1.5 rounded-xl border border-white/[0.09] bg-white/[0.03] px-3 py-1.5 text-[11px] font-medium text-[#c5d1e3] transition-colors hover:bg-white/[0.08] hover:text-white disabled:cursor-wait disabled:opacity-65"
+                  >
+                    <RotateCcw className="h-3 w-3" />
+                    <span>Switch to Kazusa 2.5D Preview</span>
+                  </button>
+                ) : (
+                  <button
+                    id="avatar-model-kazusa_live2d"
+                    type="button"
+                    disabled={isSwitchingModel}
+                    onClick={() => onSelectBuiltInModel('kazusa_live2d')}
+                    title="Load app/public/live2d/models/Kazusa/Kazusa.model3.json if exported locally"
+                    className="flex w-full items-center justify-center gap-1.5 rounded-xl border border-dashed border-[#7a8cff]/40 bg-[#7a8cff]/[0.06] px-3 py-1.5 text-[11px] font-medium text-[#d2dcff] transition-colors hover:border-[#7a8cff]/70 hover:bg-[#7a8cff]/[0.14] hover:text-white disabled:cursor-wait disabled:opacity-65"
+                  >
+                    <Layers className="h-3 w-3 text-[#7a8cff]" />
+                    <span>Load Local Kazusa .moc3</span>
+                  </button>
+                )}
+
+                <p className="text-[10.5px] leading-relaxed text-[#7e90ae]">
+                  Export{' '}
+                  <code className="font-mono-num text-[#c7d6f2]">
+                    assets/exports/character_live2d_ready.psd
+                  </code>{' '}
+                  in Live2D Cubism Editor → drop{' '}
+                  <code className="font-mono-num text-[#4fd0e8]">.zip</code> or
+                  folder here for full Live2D Cubism 4/5 engine.
+                </p>
               </div>
             </div>
 
@@ -1161,13 +1195,14 @@ export function ControlPanel({
                 to hide all HUD panels.
               </p>
 
-              {telemetry.isCustomSource && (
+              {(telemetry.isCustomSource ||
+                telemetry.engine === 'live2d-cubism') && (
                 <button
                   type="button"
                   onClick={onRestoreBuiltInRig}
                   className="w-full rounded-xl border border-white/[0.08] bg-white/[0.03] px-3 py-1.5 text-xs text-[#b8c6dc] transition-colors hover:bg-white/[0.08] hover:text-white"
                 >
-                  Restore Built-in 2.5D Artwork Rig
+                  Switch to Kazusa 2.5D Preview
                 </button>
               )}
             </div>

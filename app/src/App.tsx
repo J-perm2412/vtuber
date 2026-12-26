@@ -486,9 +486,9 @@ export function App() {
     async (
       source: string | File[],
       meta: { modelId: AvatarModelId; label: string; isCustom: boolean },
-    ) => {
+    ): Promise<boolean> => {
       const container = viewportRef.current;
-      if (!container) return;
+      if (!container) return false;
 
       const nonce = ++loadNonceRef.current;
       setIsSwitchingModel(true);
@@ -517,20 +517,24 @@ export function App() {
           });
         }
 
-        if (nonce !== loadNonceRef.current) return;
+        if (nonce !== loadNonceRef.current) return false;
         applyPostLoadSync('live2d-cubism', meta.modelId, meta.label, meta.isCustom);
+        return true;
       } catch (err: unknown) {
-        if (nonce !== loadNonceRef.current) return;
+        if (nonce !== loadNonceRef.current) return false;
         const reason = err instanceof Error ? err.message : String(err);
-        setStatusMessage({
-          level: 'error',
-          text: `Failed to load Live2D Cubism model "${meta.label}" (${reason}).`,
-        });
-        if (!rigReadyRef.current) {
-          setWebglError(
-            `Unable to initialize Live2D Cubism 4 WebGL Stage (${reason}). Verify WebGL support and /live2d/ assets.`,
-          );
+        if (meta.modelId === 'kazusa_live2d') {
+          setStatusMessage({
+            level: 'warning',
+            text: 'Local Kazusa.model3.json not found at /live2d/models/Kazusa/. Export assets/exports/character_live2d_ready.psd in Live2D Cubism Editor or drag-and-drop your .zip / folder here.',
+          });
+        } else {
+          setStatusMessage({
+            level: 'error',
+            text: `Failed to load Live2D Cubism model "${meta.label}" (${reason}).`,
+          });
         }
+        return false;
       } finally {
         if (nonce === loadNonceRef.current) {
           setIsSwitchingModel(false);
@@ -543,7 +547,7 @@ export function App() {
   const loadKazusa25DFallback = useCallback(
     async (
       bindingsSource: string | BindingsData = DEFAULT_25D_RIG_URL,
-      label = 'Kazusa (2.5D Fallback)',
+      label = 'Touma Kazusa (2.5D Preview)',
       isCustom = false,
       baseUrl?: string,
     ) => {
@@ -587,8 +591,13 @@ export function App() {
         const reason = err instanceof Error ? err.message : String(err);
         setStatusMessage({
           level: 'error',
-          text: `Unable to load 2.5D Fallback Rig (${reason}).`,
+          text: `Unable to load Touma Kazusa 2.5D Preview (${reason}).`,
         });
+        if (!rigReadyRef.current) {
+          setWebglError(
+            `Unable to initialize Touma Kazusa WebGL Stage (${reason}). Verify WebGL support and /character/ assets.`,
+          );
+        }
       } finally {
         if (nonce === loadNonceRef.current) {
           setIsSwitchingModel(false);
@@ -603,18 +612,27 @@ export function App() {
       revokeCustomBlobUrls();
       const option = getBuiltInAvatarModel(id);
       if (option.engine === 'live2d-cubism') {
-        await loadCubismModel(option.modelUrl, {
+        const ok = await loadCubismModel(option.modelUrl, {
           modelId: option.id,
           label: option.label,
           isCustom: false,
         });
+        if (ok) {
+          setStatusMessage({
+            level: 'info',
+            text: `Active avatar: ${option.label}.`,
+          });
+        } else {
+          const fallback = getBuiltInAvatarModel('kazusa_25d');
+          await loadKazusa25DFallback(fallback.modelUrl, fallback.label, false);
+        }
       } else {
         await loadKazusa25DFallback(option.modelUrl, option.label, false);
+        setStatusMessage({
+          level: 'info',
+          text: `Active avatar: ${option.label}.`,
+        });
       }
-      setStatusMessage({
-        level: 'info',
-        text: `Active avatar: ${option.label}.`,
-      });
     },
     [loadCubismModel, loadKazusa25DFallback, revokeCustomBlobUrls],
   );
@@ -793,7 +811,7 @@ export function App() {
     syncDocumentBackground(studioState.backgroundMode);
   }, [studioState.backgroundMode, syncDocumentBackground]);
 
-  // Mount initial engine (Live2D Cubism 4 Hiyori by default!) & 60fps tracking loop
+  // Mount initial engine (Touma Kazusa 2.5D Preview by default; ?model=kazusa_live2d for local Cubism 4) & 60fps tracking loop
   useEffect(() => {
     const container = viewportRef.current;
     if (!container) return;
@@ -837,12 +855,17 @@ export function App() {
     faceTrackerRef.current = faceTracker;
     audioDriverRef.current = audioDriver;
 
-    // Boot into initial model (Hiyori Live2D Cubism 4 by default)
+    // Boot directly into Touma Kazusa (2.5D Preview by default; 0 HTTP 404s on boot)
     if (initialModelMeta.engine === 'live2d-cubism') {
       void loadCubismModel(initialModelMeta.modelUrl, {
         modelId: initialModelMeta.id,
         label: initialModelMeta.label,
         isCustom: false,
+      }).then((ok) => {
+        if (!ok && !cancelled) {
+          const fallback = getBuiltInAvatarModel('kazusa_25d');
+          void loadKazusa25DFallback(fallback.modelUrl, fallback.label, false);
+        }
       });
     } else {
       void loadKazusa25DFallback(
@@ -1362,7 +1385,7 @@ export function App() {
   }, [handleImportedFiles]);
 
   const handleRestoreBuiltInRig = useCallback(async () => {
-    await handleSelectBuiltInModel('hiyori');
+    await handleSelectBuiltInModel('kazusa_25d');
   }, [handleSelectBuiltInModel]);
 
   // Interactive viewport wheel zoom

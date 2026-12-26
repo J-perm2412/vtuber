@@ -14,6 +14,7 @@ import sys
 from pathlib import Path
 from typing import Any, Dict
 
+from pipeline.export_cubism_template_psd import export_cubism_template_psd
 from pipeline.export_inochi_template import export_inochi_template
 from pipeline.export_psd import export_psd
 from pipeline.slice_and_inpaint import (
@@ -58,7 +59,12 @@ def run_pipeline(
         raise ValueError(f"Unsupported pipeline mode: {resolved_mode}")
 
     bindings_path = layers_dir / "bindings.json"
-    psd_summary = export_psd(bindings_path, layers_dir, psd_output, verify=True)
+    if resolved_mode == "expressions":
+        psd_summary = export_cubism_template_psd(
+            layers_dir, ref_dir / "expressions", psd_output, verify=True
+        )
+    else:
+        psd_summary = export_psd(bindings_path, layers_dir, psd_output, verify=True)
     inochi_summary = export_inochi_template(bindings_path, inochi_output)
 
     return {
