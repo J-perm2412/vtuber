@@ -21,6 +21,7 @@ export default defineConfig({
       output: {
         manualChunks: {
           pixi: ['pixi.js'],
+          live2d: ['untitled-pixi-live2d-engine', '@pixi/sound', 'jszip'],
           mediapipe: ['@mediapipe/tasks-vision'],
         },
       },

@@ -1,9 +1,20 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   isValidBindingsJson,
-  parseLive2DModel3FileSet,
   type Live2DModelDescriptor,
 } from './adapters/live2dAdapter';
+import {
+  Live2DCubismStage,
+  extractLive2DFilesFromZip,
+  getBuiltInAvatarModel,
+  isBuiltInAvatarModelId,
+  prepareDroppedLive2DFiles,
+  type AvatarModelId,
+  type BuiltInAvatarModelId,
+  type Live2DCubismDebugInfo,
+  type NativeMotionGroupInfo,
+  type StageEngineType,
+} from './live2d';
 import { Rig25DStage } from './rig25d/Rig25DStage';
 import {
   QA_POSE_PRESETS,
@@ -36,6 +47,7 @@ import {
   DEFAULT_CAMERA_PRESET,
   EXPRESSION_OPTIONS,
   loadCustomCameraPresets,
+  parseInitialModelId,
   parseInitialQueryConfig,
   saveCustomCameraPresets,
   type CameraFraming,
@@ -43,18 +55,24 @@ import {
 } from './ui/presets';
 import { TopBar, type StudioTelemetry } from './ui/TopBar';
 
+export type StageDebugInfo = Live2DCubismDebugInfo | Rig25DDebugInfo;
+
 export interface VtuberDebugState {
   ready: boolean;
+  engine: StageEngineType;
+  modelId: AvatarModelId;
   mode: TrackingMode;
   backgroundMode: BackgroundMode;
   hudVisible: boolean;
   pose: Rig25DPose;
-  rigInfo: Rig25DDebugInfo | null;
+  rigInfo: StageDebugInfo | null;
 }
 
 export interface VtuberDebugApi {
   setPose: (pose: Partial<Rig25DPose> | NamedPosePreset) => void;
-  playMotion: (id: MotionPresetId) => void;
+  switchModel: (id: BuiltInAvatarModelId) => Promise<void>;
+  playMotion: (groupOrId: string, index?: number) => Promise<boolean> | void;
+  setExpression: (name: string | null) => Promise<boolean>;
   setBackground: (mode: BackgroundMode) => void;
   setHudVisible: (visible: boolean) => void;
   setCamera: (opts: Partial<CameraFraming>) => void;
@@ -67,8 +85,7 @@ declare global {
   }
 }
 
-const DEFAULT_RIG_URL = '/character/bindings.json';
-const BUILTIN_RIG_LABEL = 'Kazusa 2.5D Live2D Rig';
+const DEFAULT_25D_RIG_URL = '/character/bindings.json';
 
 const HOTKEY_TO_EXPRESSION: Record<string, ExpressionPreset> = {
   '1': 'calm',
@@ -78,6 +95,14 @@ const HOTKEY_TO_EXPRESSION: Record<string, ExpressionPreset> = {
   '5': 'surprised',
   '0': 'calm',
 };
+
+const VALID_25D_MOTIONS = new Set<string>([
+  'nod_greet',
+  'shy_tilt',
+  'happy_bounce',
+  'sigh',
+  'look_around',
+]);
 
 function isEditableElement(target: EventTarget | null): boolean {
   if (!(target instanceof HTMLElement)) return false;
@@ -98,6 +123,86 @@ function clampCameraFraming(framing: CameraFraming): CameraFraming {
   };
 }
 
+interface WebkitFileSystemEntryLike {
+  isFile: boolean;
+  isDirectory: boolean;
+  fullPath: string;
+  file?: (cb: (file: File) => void, errCb?: (err: unknown) => void) => void;
+  createReader?: () => {
+    readEntries: (
+      cb: (entries: WebkitFileSystemEntryLike[]) => void,
+      errCb?: (err: unknown) => void,
+    ) => void;
+  };
+}
+
+async function readEntryRecursively(
+  entry: WebkitFileSystemEntryLike,
+  out: File[],
+): Promise<void> {
+  if (entry.isFile && entry.file) {
+    const file = await new Promise<File | null>((resolve) => {
+      entry.file?.(
+        (f) => resolve(f),
+        () => resolve(null),
+      );
+    });
+    if (file) {
+      const rel = entry.fullPath.replace(/^\/+/, '');
+      if (rel && !file.webkitRelativePath) {
+        Object.defineProperty(file, 'webkitRelativePath', {
+          value: rel,
+          writable: false,
+          configurable: true,
+          enumerable: true,
+        });
+      }
+      out.push(file);
+    }
+    return;
+  }
+
+  if (entry.isDirectory && entry.createReader) {
+    const reader = entry.createReader();
+    const readBatch = (): Promise<WebkitFileSystemEntryLike[]> =>
+      new Promise((resolve) => {
+        reader.readEntries(
+          (entries) => resolve(entries),
+          () => resolve([]),
+        );
+      });
+    let batch = await readBatch();
+    while (batch.length > 0) {
+      for (const child of batch) {
+        await readEntryRecursively(child, out);
+      }
+      batch = await readBatch();
+    }
+  }
+}
+
+async function collectDroppedFiles(dataTransfer: DataTransfer): Promise<File[]> {
+  const items = dataTransfer.items;
+  if (items && items.length > 0) {
+    const entries: WebkitFileSystemEntryLike[] = [];
+    for (let i = 0; i < items.length; i++) {
+      const item = items[i] as DataTransferItem & {
+        webkitGetAsEntry?: () => WebkitFileSystemEntryLike | null;
+      };
+      const entry = item.webkitGetAsEntry?.();
+      if (entry) entries.push(entry);
+    }
+    if (entries.some((e) => e.isDirectory)) {
+      const collected: File[] = [];
+      for (const entry of entries) {
+        await readEntryRecursively(entry, collected);
+      }
+      if (collected.length > 0) return collected;
+    }
+  }
+  return Array.from(dataTransfer.files ?? []);
+}
+
 export function App() {
   const initialQuery = useMemo(
     () =>
@@ -105,6 +210,19 @@ export function App() {
         typeof window !== 'undefined' ? window.location.search : '',
       ),
     [],
+  );
+
+  const initialModelId = useMemo<BuiltInAvatarModelId>(
+    () =>
+      parseInitialModelId(
+        typeof window !== 'undefined' ? window.location.search : '',
+      ),
+    [],
+  );
+
+  const initialModelMeta = useMemo(
+    () => getBuiltInAvatarModel(initialModelId),
+    [initialModelId],
   );
 
   const isDebugQuery = useMemo(() => {
@@ -140,6 +258,20 @@ export function App() {
     camera: { ...DEFAULT_CAMERA_PRESET.framing },
   }));
 
+  const [activeModelId, setActiveModelId] =
+    useState<AvatarModelId>(initialModelId);
+  const [isSwitchingModel, setIsSwitchingModel] = useState<boolean>(false);
+  const [nativeMotions, setNativeMotions] = useState<NativeMotionGroupInfo[]>(
+    [],
+  );
+  const [activeNativeMotion, setActiveNativeMotion] = useState<string | null>(
+    null,
+  );
+  const [nativeExpressions, setNativeExpressions] = useState<string[]>([]);
+  const [activeNativeExpression, setActiveNativeExpression] = useState<
+    string | null
+  >(null);
+
   const [manualPose, setManualPose] = useState<Rig25DPose>(initialPose);
   const [livePose, setLivePose] = useState<Rig25DPose>(initialPose);
   const [activeMotion, setActiveMotion] = useState<MotionPresetId | null>(null);
@@ -172,20 +304,27 @@ export function App() {
     audioLevel: 0,
     rigReady: false,
     layerCount: 0,
-    canvasWidth: 1500,
-    canvasHeight: 2388,
-    rigLabel: BUILTIN_RIG_LABEL,
+    canvasWidth: 1280,
+    canvasHeight: 720,
+    rigLabel: initialModelMeta.label,
     isCustomSource: false,
+    engine: initialModelMeta.engine,
   });
 
-  // Synchronous refs for the 60fps loop, pointer drag, and window.__VTUBER_DEBUG__
+  // Synchronous refs for 60fps tracking loop, dual-engine switching, pointer drag, and __VTUBER_DEBUG__
   const viewportRef = useRef<HTMLDivElement | null>(null);
-  const stageRef = useRef<Rig25DStage | null>(null);
+  const cubismStageRef = useRef<Live2DCubismStage | null>(null);
+  const rig25dStageRef = useRef<Rig25DStage | null>(null);
+  const activeEngineRef = useRef<StageEngineType>(initialModelMeta.engine);
+  const activeModelIdRef = useRef<AvatarModelId>(initialModelId);
+  const loadNonceRef = useRef<number>(0);
+
   const fileInputRef = useRef<HTMLInputElement | null>(null);
   const stateRef = useRef<StudioControlsState>(studioState);
   const manualPoseRef = useRef<Rig25DPose>(manualPose);
   const livePoseRef = useRef<Rig25DPose>(livePose);
   const activeMotionRef = useRef<MotionPresetId | null>(null);
+  const activeNativeMotionRef = useRef<string | null>(null);
   const pointerNormRef = useRef<{ x: number; y: number }>({ x: 0, y: 0 });
   const hudVisibleRef = useRef<boolean>(hudVisible);
   const rigReadyRef = useRef<boolean>(false);
@@ -199,6 +338,7 @@ export function App() {
     startY: number;
     origPanX: number;
     origPanY: number;
+    moved: boolean;
   }>({
     active: false,
     pointerId: -1,
@@ -206,6 +346,7 @@ export function App() {
     startY: 0,
     origPanX: 0,
     origPanY: 0,
+    moved: false,
   });
 
   // Tracking drivers
@@ -233,9 +374,7 @@ export function App() {
   }, []);
 
   const pushVisualOptionsToStage = useCallback((next: StudioControlsState) => {
-    const stage = stageRef.current;
-    if (!stage) return;
-    stage.setVisualOptions({
+    const opts = {
       backgroundMode: next.backgroundMode,
       rimIntensity: next.rimIntensity,
       particlesEnabled:
@@ -244,26 +383,244 @@ export function App() {
       zoom: next.camera.zoom,
       panX: next.camera.panX,
       panY: next.camera.panY,
-    });
+    };
+    cubismStageRef.current?.setVisualOptions(opts);
+    rig25dStageRef.current?.setVisualOptions(opts);
   }, []);
 
   const syncCursorLookAtToStage = useCallback(
     (next: StudioControlsState = stateRef.current) => {
-      const stage = stageRef.current;
-      if (!stage) return;
       const enabled =
         !isDebugQuery && next.cursorLookAt && next.trackingMode === 'demo';
-      stage.setCursorLookAt(
-        enabled ? pointerNormRef.current.x : 0,
-        enabled ? pointerNormRef.current.y : 0,
-        enabled,
-      );
+      const nx = enabled ? pointerNormRef.current.x : 0;
+      const ny = enabled ? pointerNormRef.current.y : 0;
+      cubismStageRef.current?.setCursorLookAt(nx, ny, enabled);
+      rig25dStageRef.current?.setCursorLookAt(nx, ny, enabled);
     },
     [isDebugQuery],
   );
 
+  const pushPoseToActiveStage = useCallback(
+    (pose: Rig25DPose, options?: { immediate?: boolean }) => {
+      if (activeEngineRef.current === 'live2d-cubism') {
+        cubismStageRef.current?.setPose(pose, options);
+      } else {
+        rig25dStageRef.current?.setPose(pose, options);
+      }
+    },
+    [],
+  );
+
+  const destroyBothStages = useCallback(() => {
+    rigReadyRef.current = false;
+    if (cubismStageRef.current) {
+      cubismStageRef.current.destroy();
+      cubismStageRef.current = null;
+    }
+    if (rig25dStageRef.current) {
+      rig25dStageRef.current.destroy();
+      rig25dStageRef.current = null;
+    }
+  }, []);
+
+  const applyPostLoadSync = useCallback(
+    (engine: StageEngineType, modelId: AvatarModelId, rigLabel: string, isCustomSource: boolean) => {
+      rigReadyRef.current = true;
+      activeEngineRef.current = engine;
+      activeModelIdRef.current = modelId;
+      setActiveModelId(modelId);
+
+      pushVisualOptionsToStage(stateRef.current);
+      syncCursorLookAtToStage(stateRef.current);
+
+      if (stateRef.current.trackingMode === 'pose') {
+        cubismStageRef.current?.stopNativeMotion();
+        rig25dStageRef.current?.stopMotion();
+        cubismStageRef.current?.setCursorLookAt(0, 0, false);
+        rig25dStageRef.current?.setCursorLookAt(0, 0, false);
+        pushPoseToActiveStage(manualPoseRef.current, { immediate: true });
+      }
+
+      if (engine === 'live2d-cubism' && cubismStageRef.current) {
+        const info = cubismStageRef.current.getDebugInfo();
+        setNativeMotions(info.motions);
+        setNativeExpressions(info.expressions);
+        setActiveNativeMotion(null);
+        activeNativeMotionRef.current = null;
+        setActiveNativeExpression(null);
+        setActiveMotion(null);
+        activeMotionRef.current = null;
+        setTelemetry((prev) => ({
+          ...prev,
+          rigReady: info.ready,
+          layerCount: info.drawableCount,
+          canvasWidth: info.canvasWidth,
+          canvasHeight: info.canvasHeight,
+          rigLabel,
+          isCustomSource,
+          engine: 'live2d-cubism',
+        }));
+      } else if (rig25dStageRef.current) {
+        const info = rig25dStageRef.current.getDebugInfo();
+        setNativeMotions([]);
+        setNativeExpressions([]);
+        setActiveNativeMotion(null);
+        activeNativeMotionRef.current = null;
+        setActiveNativeExpression(null);
+        setTelemetry((prev) => ({
+          ...prev,
+          rigReady: info.ready,
+          layerCount: info.layerCount,
+          canvasWidth: info.canvasWidth,
+          canvasHeight: info.canvasHeight,
+          rigLabel,
+          isCustomSource,
+          engine: 'rig25d',
+        }));
+      }
+    },
+    [pushPoseToActiveStage, pushVisualOptionsToStage, syncCursorLookAtToStage],
+  );
+
+  const loadCubismModel = useCallback(
+    async (
+      source: string | File[],
+      meta: { modelId: AvatarModelId; label: string; isCustom: boolean },
+    ) => {
+      const container = viewportRef.current;
+      if (!container) return;
+
+      const nonce = ++loadNonceRef.current;
+      setIsSwitchingModel(true);
+      setWebglError(null);
+      setLive2dDescriptor(null);
+
+      try {
+        if (rig25dStageRef.current) {
+          rigReadyRef.current = false;
+          rig25dStageRef.current.destroy();
+          rig25dStageRef.current = null;
+        }
+
+        if (!cubismStageRef.current) {
+          const stage = new Live2DCubismStage();
+          cubismStageRef.current = stage;
+          await stage.init(container, source, {
+            modelId: meta.modelId,
+            modelName: meta.label,
+          });
+        } else {
+          rigReadyRef.current = false;
+          await cubismStageRef.current.loadModel(source, {
+            modelId: meta.modelId,
+            modelName: meta.label,
+          });
+        }
+
+        if (nonce !== loadNonceRef.current) return;
+        applyPostLoadSync('live2d-cubism', meta.modelId, meta.label, meta.isCustom);
+      } catch (err: unknown) {
+        if (nonce !== loadNonceRef.current) return;
+        const reason = err instanceof Error ? err.message : String(err);
+        setStatusMessage({
+          level: 'error',
+          text: `Failed to load Live2D Cubism model "${meta.label}" (${reason}).`,
+        });
+        if (!rigReadyRef.current) {
+          setWebglError(
+            `Unable to initialize Live2D Cubism 4 WebGL Stage (${reason}). Verify WebGL support and /live2d/ assets.`,
+          );
+        }
+      } finally {
+        if (nonce === loadNonceRef.current) {
+          setIsSwitchingModel(false);
+        }
+      }
+    },
+    [applyPostLoadSync],
+  );
+
+  const loadKazusa25DFallback = useCallback(
+    async (
+      bindingsSource: string | BindingsData = DEFAULT_25D_RIG_URL,
+      label = 'Kazusa (2.5D Fallback)',
+      isCustom = false,
+      baseUrl?: string,
+    ) => {
+      const container = viewportRef.current;
+      if (!container) return;
+
+      const nonce = ++loadNonceRef.current;
+      setIsSwitchingModel(true);
+      setWebglError(null);
+      setLive2dDescriptor(null);
+
+      try {
+        if (cubismStageRef.current) {
+          rigReadyRef.current = false;
+          cubismStageRef.current.destroy();
+          cubismStageRef.current = null;
+        }
+
+        if (!rig25dStageRef.current) {
+          const stage = new Rig25DStage();
+          rig25dStageRef.current = stage;
+          if (typeof bindingsSource === 'string') {
+            await stage.init(container, bindingsSource);
+          } else {
+            await stage.init(container, DEFAULT_25D_RIG_URL);
+            await stage.loadBindings(bindingsSource, undefined, baseUrl ?? '/character');
+          }
+        } else {
+          rigReadyRef.current = false;
+          await rig25dStageRef.current.loadBindings(
+            bindingsSource,
+            undefined,
+            baseUrl ?? '/character',
+          );
+        }
+
+        if (nonce !== loadNonceRef.current) return;
+        applyPostLoadSync('rig25d', 'kazusa_25d', label, isCustom);
+      } catch (err: unknown) {
+        if (nonce !== loadNonceRef.current) return;
+        const reason = err instanceof Error ? err.message : String(err);
+        setStatusMessage({
+          level: 'error',
+          text: `Unable to load 2.5D Fallback Rig (${reason}).`,
+        });
+      } finally {
+        if (nonce === loadNonceRef.current) {
+          setIsSwitchingModel(false);
+        }
+      }
+    },
+    [applyPostLoadSync],
+  );
+
+  const handleSelectBuiltInModel = useCallback(
+    async (id: BuiltInAvatarModelId) => {
+      revokeCustomBlobUrls();
+      const option = getBuiltInAvatarModel(id);
+      if (option.engine === 'live2d-cubism') {
+        await loadCubismModel(option.modelUrl, {
+          modelId: option.id,
+          label: option.label,
+          isCustom: false,
+        });
+      } else {
+        await loadKazusa25DFallback(option.modelUrl, option.label, false);
+      }
+      setStatusMessage({
+        level: 'info',
+        text: `Active avatar: ${option.label}.`,
+      });
+    },
+    [loadCubismModel, loadKazusa25DFallback, revokeCustomBlobUrls],
+  );
+
   const handlePlayMotion = useCallback((id: MotionPresetId) => {
-    const stage = stageRef.current;
+    const stage = rig25dStageRef.current;
     if (!stage) return;
     stage.playMotion(id);
     activeMotionRef.current = id;
@@ -271,10 +628,45 @@ export function App() {
   }, []);
 
   const handleStopMotion = useCallback(() => {
-    stageRef.current?.stopMotion();
+    rig25dStageRef.current?.stopMotion();
     activeMotionRef.current = null;
     setActiveMotion(null);
   }, []);
+
+  const handlePlayNativeMotion = useCallback(
+    async (group: string, index?: number): Promise<boolean> => {
+      const stage = cubismStageRef.current;
+      if (!stage) return false;
+      activeNativeMotionRef.current = group;
+      setActiveNativeMotion(group);
+      const ok = await stage.playNativeMotion(group, index);
+      if (!ok) {
+        activeNativeMotionRef.current = null;
+        setActiveNativeMotion(null);
+      }
+      return ok;
+    },
+    [],
+  );
+
+  const handleStopNativeMotion = useCallback(() => {
+    cubismStageRef.current?.stopNativeMotion();
+    activeNativeMotionRef.current = null;
+    setActiveNativeMotion(null);
+  }, []);
+
+  const handleSelectNativeExpression = useCallback(
+    async (name: string | null): Promise<boolean> => {
+      const stage = cubismStageRef.current;
+      if (!stage) return false;
+      const ok = await stage.setNativeExpression(name);
+      if (ok) {
+        setActiveNativeExpression(name);
+      }
+      return ok;
+    },
+    [],
+  );
 
   const updateStudioState = useCallback(
     (partial: Partial<StudioControlsState>) => {
@@ -314,10 +706,19 @@ export function App() {
         syncDocumentBackground(effectivePartial.backgroundMode);
       }
 
+      // If user picks a VN hotkey expression, clear native .exp3.json override so hotkeys respond immediately
+      if (
+        effectivePartial.expression !== undefined &&
+        activeEngineRef.current === 'live2d-cubism' &&
+        cubismStageRef.current?.getActiveNativeExpression()
+      ) {
+        void cubismStageRef.current.setNativeExpression(null);
+        setActiveNativeExpression(null);
+      }
+
       pushVisualOptionsToStage(next);
       syncCursorLookAtToStage(next);
 
-      // Keep manual pose expression in sync when user changes expression in Pose Lab
       if (
         effectivePartial.expression !== undefined &&
         next.trackingMode === 'pose'
@@ -330,10 +731,15 @@ export function App() {
         livePoseRef.current = updatedPose;
         setManualPose(updatedPose);
         setLivePose(updatedPose);
-        stageRef.current?.setPose(updatedPose);
+        pushPoseToActiveStage(updatedPose, { immediate: true });
       }
     },
-    [pushVisualOptionsToStage, syncCursorLookAtToStage, syncDocumentBackground],
+    [
+      pushPoseToActiveStage,
+      pushVisualOptionsToStage,
+      syncCursorLookAtToStage,
+      syncDocumentBackground,
+    ],
   );
 
   const applyManualPose = useCallback(
@@ -368,15 +774,18 @@ export function App() {
         setStudioState(nextState);
       }
 
-      // Stop any active motion and disable cursor look-at so QA/manual poses stay 100% deterministic
-      stageRef.current?.stopMotion();
+      cubismStageRef.current?.stopNativeMotion();
+      rig25dStageRef.current?.stopMotion();
       activeMotionRef.current = null;
+      activeNativeMotionRef.current = null;
       setActiveMotion(null);
-      stageRef.current?.setCursorLookAt(0, 0, false);
+      setActiveNativeMotion(null);
+      cubismStageRef.current?.setCursorLookAt(0, 0, false);
+      rig25dStageRef.current?.setCursorLookAt(0, 0, false);
 
-      stageRef.current?.setPose(nextPose, { immediate: options.immediate });
+      pushPoseToActiveStage(nextPose, { immediate: options.immediate });
     },
-    [],
+    [pushPoseToActiveStage],
   );
 
   // Sync document background on initial boot & mode transitions
@@ -384,7 +793,7 @@ export function App() {
     syncDocumentBackground(studioState.backgroundMode);
   }, [studioState.backgroundMode, syncDocumentBackground]);
 
-  // Mount PixiJS v8 Rig25DStage & 60fps tracking loop
+  // Mount initial engine (Live2D Cubism 4 Hiyori by default!) & 60fps tracking loop
   useEffect(() => {
     const container = viewportRef.current;
     if (!container) return;
@@ -428,46 +837,29 @@ export function App() {
     faceTrackerRef.current = faceTracker;
     audioDriverRef.current = audioDriver;
 
-    const stage = new Rig25DStage();
-    stageRef.current = stage;
-
-    void stage
-      .init(container, DEFAULT_RIG_URL)
-      .then(() => {
-        if (cancelled) return;
-        rigReadyRef.current = true;
-        pushVisualOptionsToStage(stateRef.current);
-        syncCursorLookAtToStage(stateRef.current);
-
-        // If booted with ?pose=... or switched to pose mode during boot, snap & settle immediately!
-        if (stateRef.current.trackingMode === 'pose') {
-          stage.stopMotion();
-          stage.setCursorLookAt(0, 0, false);
-          stage.setPose(manualPoseRef.current, { immediate: true });
-        }
-
-        const info = stage.getDebugInfo();
-        setTelemetry((prev) => ({
-          ...prev,
-          rigReady: info.ready,
-          layerCount: info.layerCount,
-          canvasWidth: info.canvasWidth,
-          canvasHeight: info.canvasHeight,
-        }));
-      })
-      .catch((err: unknown) => {
-        if (cancelled) return;
-        const reason = err instanceof Error ? err.message : String(err);
-        setWebglError(
-          `Unable to initialize 2.5D PixiJS WebGL Stage (${reason}). Verify WebGL support and character rig assets at ${DEFAULT_RIG_URL}.`,
-        );
+    // Boot into initial model (Hiyori Live2D Cubism 4 by default)
+    if (initialModelMeta.engine === 'live2d-cubism') {
+      void loadCubismModel(initialModelMeta.modelUrl, {
+        modelId: initialModelMeta.id,
+        label: initialModelMeta.label,
+        isCustom: false,
       });
+    } else {
+      void loadKazusa25DFallback(
+        initialModelMeta.modelUrl,
+        initialModelMeta.label,
+        false,
+      );
+    }
 
     // Responsive viewport resize
     const handleResize = () => {
       const rect = container.getBoundingClientRect();
       if (rect.width > 0 && rect.height > 0) {
-        stage.resize(Math.round(rect.width), Math.round(rect.height));
+        const w = Math.round(rect.width);
+        const h = Math.round(rect.height);
+        cubismStageRef.current?.resize(w, h);
+        rig25dStageRef.current?.resize(w, h);
       }
     };
     const resizeObserver =
@@ -500,7 +892,7 @@ export function App() {
             current.expression,
           );
           livePoseRef.current = pose;
-          stage.setPose(pose);
+          pushPoseToActiveStage(pose);
         } else if (current.trackingMode === 'webcam') {
           const breathPose = computeIdleBreathing(elapsedSec);
           const breathing = clamp(breathPose.shoulderLift / 0.0045, 0, 1);
@@ -512,7 +904,7 @@ export function App() {
           hasSignal = sampled.hasSignal;
           const smoothed = poseFilter.filter(sampled.pose, nowMs / 1000);
           livePoseRef.current = smoothed;
-          stage.setPose(smoothed);
+          pushPoseToActiveStage(smoothed);
         } else if (current.trackingMode === 'audio') {
           const sampled = audioDriver.sampleRig25DPose(
             elapsedSec,
@@ -522,14 +914,22 @@ export function App() {
           audioLevel = audioDriver.getAudioLevel();
           const smoothed = poseFilter.filter(sampled.pose, nowMs / 1000);
           livePoseRef.current = smoothed;
-          stage.setPose(smoothed);
+          pushPoseToActiveStage(smoothed);
         }
-        // In 'pose' mode, manualPose is applied directly via sliders / presets / __VTUBER_DEBUG__
 
-        const stageMotion = stage.getActiveMotion();
-        if (stageMotion !== activeMotionRef.current) {
-          activeMotionRef.current = stageMotion;
-          setActiveMotion(stageMotion);
+        if (activeEngineRef.current === 'live2d-cubism') {
+          const cubismMotion =
+            cubismStageRef.current?.getActiveNativeMotion() ?? null;
+          if (cubismMotion !== activeNativeMotionRef.current) {
+            activeNativeMotionRef.current = cubismMotion;
+            setActiveNativeMotion(cubismMotion);
+          }
+        } else {
+          const stageMotion = rig25dStageRef.current?.getActiveMotion() ?? null;
+          if (stageMotion !== activeMotionRef.current) {
+            activeMotionRef.current = stageMotion;
+            setActiveMotion(stageMotion);
+          }
         }
       }
 
@@ -556,17 +956,23 @@ export function App() {
 
     return () => {
       cancelled = true;
+      loadNonceRef.current += 1;
       window.cancelAnimationFrame(rafId);
       resizeObserver?.disconnect();
       window.removeEventListener('resize', handleResize);
       faceTracker.dispose();
       audioDriver.dispose();
-      stage.destroy();
-      stageRef.current = null;
-      rigReadyRef.current = false;
+      destroyBothStages();
       revokeCustomBlobUrls();
     };
-  }, [pushVisualOptionsToStage, revokeCustomBlobUrls, syncCursorLookAtToStage]);
+  }, [
+    destroyBothStages,
+    initialModelMeta,
+    loadCubismModel,
+    loadKazusa25DFallback,
+    pushPoseToActiveStage,
+    revokeCustomBlobUrls,
+  ]);
 
   // Manage Webcam / Microphone hardware lifecycle cleanly on mode transitions
   useEffect(() => {
@@ -585,7 +991,7 @@ export function App() {
     }
   }, [studioState.trackingMode]);
 
-  // Track pointer position across the viewport for natural Cursor Look-At in Demo mode
+  // Track pointer position across viewport for natural Cursor Look-At in Demo mode
   useEffect(() => {
     const handlePointerMove = (e: PointerEvent) => {
       const width = Math.max(1, window.innerWidth);
@@ -598,11 +1004,10 @@ export function App() {
         !isDebugQuery &&
         stateRef.current.cursorLookAt &&
         stateRef.current.trackingMode === 'demo';
-      stageRef.current?.setCursorLookAt(
-        enabled ? nx : 0,
-        enabled ? ny : 0,
-        enabled,
-      );
+      const x = enabled ? nx : 0;
+      const y = enabled ? ny : 0;
+      cubismStageRef.current?.setCursorLookAt(x, y, enabled);
+      rig25dStageRef.current?.setCursorLookAt(x, y, enabled);
     };
 
     const handleRecenter = () => {
@@ -611,7 +1016,8 @@ export function App() {
         !isDebugQuery &&
         stateRef.current.cursorLookAt &&
         stateRef.current.trackingMode === 'demo';
-      stageRef.current?.setCursorLookAt(0, 0, enabled);
+      cubismStageRef.current?.setCursorLookAt(0, 0, enabled);
+      rig25dStageRef.current?.setCursorLookAt(0, 0, enabled);
     };
 
     window.addEventListener('pointermove', handlePointerMove, { passive: true });
@@ -630,8 +1036,25 @@ export function App() {
       setPose: (poseOrPreset) => {
         applyManualPose(poseOrPreset, { immediate: true });
       },
-      playMotion: (id) => {
-        handlePlayMotion(id);
+      switchModel: async (id) => {
+        if (!isBuiltInAvatarModelId(id)) {
+          throw new Error(`Unknown model id "${String(id)}".`);
+        }
+        await handleSelectBuiltInModel(id);
+      },
+      playMotion: (groupOrId, index) => {
+        if (activeEngineRef.current === 'live2d-cubism') {
+          return handlePlayNativeMotion(groupOrId, index);
+        }
+        if (VALID_25D_MOTIONS.has(groupOrId)) {
+          handlePlayMotion(groupOrId as MotionPresetId);
+        }
+      },
+      setExpression: async (name) => {
+        if (activeEngineRef.current === 'live2d-cubism') {
+          return handleSelectNativeExpression(name);
+        }
+        return false;
       },
       setBackground: (mode) => {
         const nextParticles = mode === 'piano';
@@ -645,7 +1068,7 @@ export function App() {
         pushVisualOptionsToStage(nextState);
         setStudioState(nextState);
         if (stateRef.current.trackingMode === 'pose') {
-          stageRef.current?.setPose(manualPoseRef.current, { immediate: true });
+          pushPoseToActiveStage(manualPoseRef.current, { immediate: true });
         }
       },
       setHudVisible: (visible) => {
@@ -672,13 +1095,18 @@ export function App() {
         setStudioState(nextState);
         setActiveCameraPresetId(null);
         if (stateRef.current.trackingMode === 'pose') {
-          stageRef.current?.setPose(manualPoseRef.current, { immediate: true });
+          pushPoseToActiveStage(manualPoseRef.current, { immediate: true });
         }
       },
       getState: () => {
-        const rigInfo = stageRef.current?.getDebugInfo() ?? null;
+        const rigInfo: StageDebugInfo | null =
+          activeEngineRef.current === 'live2d-cubism'
+            ? (cubismStageRef.current?.getDebugInfo() ?? null)
+            : (rig25dStageRef.current?.getDebugInfo() ?? null);
         return {
           ready: Boolean(rigReadyRef.current && rigInfo?.ready),
+          engine: activeEngineRef.current,
+          modelId: activeModelIdRef.current,
           mode: stateRef.current.trackingMode,
           backgroundMode: stateRef.current.backgroundMode,
           hudVisible: hudVisibleRef.current,
@@ -697,6 +1125,10 @@ export function App() {
   }, [
     applyManualPose,
     handlePlayMotion,
+    handlePlayNativeMotion,
+    handleSelectBuiltInModel,
+    handleSelectNativeExpression,
+    pushPoseToActiveStage,
     pushVisualOptionsToStage,
     syncDocumentBackground,
   ]);
@@ -747,55 +1179,84 @@ export function App() {
     };
   }, [toggleHudVisibility, updateStudioState]);
 
-  // Handle dropped or selected Live2D .model3.json OR custom rig_data.json files
+  // Handle dropped or selected Live2D .zip, .model3.json folder, OR custom 2.5D bindings.json
   const handleImportedFiles = useCallback(
     async (fileList: FileList | File[]) => {
       const files = Array.from(fileList);
       if (files.length === 0) return;
 
-      const hasModel3 = files.some((f) =>
-        f.name.toLowerCase().endsWith('.model3.json'),
-      );
-      if (hasModel3) {
-        const result = await parseLive2DModel3FileSet(files);
-        if (!result.ok) {
+      // 1. Live2D .zip archive (in-browser JSZip extraction -> real Live2D Cubism engine!)
+      const zipFile = files.find((f) => f.name.toLowerCase().endsWith('.zip'));
+      if (zipFile) {
+        setIsSwitchingModel(true);
+        try {
+          const prepared = await extractLive2DFilesFromZip(zipFile);
+          revokeCustomBlobUrls();
+          await loadCubismModel(prepared.files, {
+            modelId: 'custom_live2d',
+            label: `${prepared.modelName} (Live2D .zip)`,
+            isCustom: true,
+          });
+          setStatusMessage({
+            level: 'info',
+            text: `Loaded Live2D Cubism model "${prepared.modelName}" from ${zipFile.name} (${prepared.files.length} files).`,
+          });
+        } catch (err) {
+          const reason = err instanceof Error ? err.message : String(err);
           setStatusMessage({
             level: 'error',
-            text: result.errors.join(' '),
+            text: `Could not load Live2D .zip archive (${reason}).`,
+          });
+          setIsSwitchingModel(false);
+        }
+        return;
+      }
+
+      // 2. Live2D .model3.json folder / multi-file set
+      const hasModel3 = files.some((f) => {
+        const lower = f.name.toLowerCase();
+        return lower.endsWith('.model3.json') || lower.endsWith('.model.json');
+      });
+      if (hasModel3) {
+        const prepared = prepareDroppedLive2DFiles(files);
+        if (!prepared) {
+          setStatusMessage({
+            level: 'error',
+            text: 'Could not find a valid .model3.json file in the dropped selection.',
           });
           return;
         }
-        setLive2dDescriptor(result.descriptor);
-        setPanelOpen(true);
-        setActiveTab('tracking');
-        setTelemetry((prev) => ({
-          ...prev,
-          rigLabel: `${result.descriptor.modelName} (Live2D Telemetry)`,
-          isCustomSource: true,
-        }));
+        revokeCustomBlobUrls();
+        await loadCubismModel(prepared.files, {
+          modelId: 'custom_live2d',
+          label: `${prepared.modelName} (Live2D Custom)`,
+          isCustom: true,
+        });
         setStatusMessage({
           level: 'info',
-          text: `Validated Live2D Cubism v${result.descriptor.version} manifest (${result.descriptor.sourceFileName}). Live parameter telemetry active alongside 2.5D Artwork Rig.`,
+          text: `Loaded Live2D Cubism model "${prepared.modelName}" (${prepared.files.length} files).`,
         });
         return;
       }
 
+      // 3. Layered PSD guidance
       const psdFile = files.find((f) => f.name.toLowerCase().endsWith('.psd'));
       if (psdFile) {
         setStatusMessage({
           level: 'info',
-          text: `Detected PSD "${psdFile.name}". Place it at assets/ref/character_layers.psd and run "python3 -m pipeline.run_all --mode psd" to slice & hot-reload bindings.json, or drop bindings.json + layer PNGs directly here.`,
+          text: `Detected PSD "${psdFile.name}". Open it in Live2D Cubism Editor to export .moc3 + .model3.json (then drop the folder or .zip here), or run "python3 -m pipeline.run_all --mode psd" for the 2.5D Fallback rig.`,
         });
         return;
       }
 
+      // 4. Custom 2.5D bindings.json fallback
       const rigJsonFile = files.find((f) =>
         f.name.toLowerCase().endsWith('.json'),
       );
       if (!rigJsonFile) {
         setStatusMessage({
           level: 'warning',
-          text: 'Please drop a Live2D .model3.json, a bindings.json (+ layer PNGs), or a layered .psd file.',
+          text: 'Drop a Live2D .zip archive, a Live2D folder (.model3.json + .moc3 + textures), or a 2.5D bindings.json.',
         });
         return;
       }
@@ -806,16 +1267,12 @@ export function App() {
         if (!isValidBindingsJson(parsed)) {
           setStatusMessage({
             level: 'error',
-            text: `Invalid bindings manifest "${rigJsonFile.name}". Expected Live2D .model3.json or v2 bindings.json with canvas_size, deformer_tree, and parts.`,
+            text: `Invalid manifest "${rigJsonFile.name}". Expected Live2D .zip/.model3.json or 2.5D bindings.json.`,
           });
           return;
         }
 
         const bindingsData = parsed as BindingsData;
-        const stage = stageRef.current;
-        if (!stage) return;
-
-        // If companion layer PNGs were dropped alongside bindings.json, bind them via PixiJS textures
         const pngFiles = files.filter((f) =>
           f.name.toLowerCase().endsWith('.png'),
         );
@@ -839,21 +1296,15 @@ export function App() {
           };
         }
 
-        await stage.loadBindings(effectiveBindings, undefined, '/character');
-        setLive2dDescriptor(null);
-        const info = stage.getDebugInfo();
-        setTelemetry((prev) => ({
-          ...prev,
-          rigReady: info.ready,
-          layerCount: info.layerCount,
-          canvasWidth: info.canvasWidth,
-          canvasHeight: info.canvasHeight,
-          rigLabel: rigJsonFile.name,
-          isCustomSource: true,
-        }));
+        await loadKazusa25DFallback(
+          effectiveBindings,
+          rigJsonFile.name,
+          true,
+          '/character',
+        );
         setStatusMessage({
           level: 'info',
-          text: `Loaded custom 2.5D bindings "${rigJsonFile.name}" (${info.layerCount} parts).`,
+          text: `Loaded custom 2.5D bindings "${rigJsonFile.name}".`,
         });
       } catch (err) {
         const reason = err instanceof Error ? err.message : String(err);
@@ -863,10 +1314,10 @@ export function App() {
         });
       }
     },
-    [revokeCustomBlobUrls],
+    [loadCubismModel, loadKazusa25DFallback, revokeCustomBlobUrls],
   );
 
-  // Window-wide Drag & Drop for Live2D .model3.json / bindings.json / .psd
+  // Window-wide Drag & Drop for Live2D .zip / folders / .model3.json / bindings.json
   useEffect(() => {
     const handleDragEnter = (e: DragEvent) => {
       e.preventDefault();
@@ -890,9 +1341,12 @@ export function App() {
       e.preventDefault();
       dragDepthRef.current = 0;
       setIsDraggingFiles(false);
-      const files = e.dataTransfer?.files;
-      if (!files || files.length === 0) return;
-      void handleImportedFiles(files);
+      if (!e.dataTransfer) return;
+      void collectDroppedFiles(e.dataTransfer).then((files) => {
+        if (files.length > 0) {
+          void handleImportedFiles(files);
+        }
+      });
     };
 
     window.addEventListener('dragenter', handleDragEnter);
@@ -908,44 +1362,10 @@ export function App() {
   }, [handleImportedFiles]);
 
   const handleRestoreBuiltInRig = useCallback(async () => {
-    setLive2dDescriptor(null);
-    revokeCustomBlobUrls();
-    const stage = stageRef.current;
-    if (stage) {
-      try {
-        await stage.loadBindings(DEFAULT_RIG_URL);
-        const info = stage.getDebugInfo();
-        setTelemetry((prev) => ({
-          ...prev,
-          rigReady: info.ready,
-          layerCount: info.layerCount,
-          canvasWidth: info.canvasWidth,
-          canvasHeight: info.canvasHeight,
-          rigLabel: BUILTIN_RIG_LABEL,
-          isCustomSource: false,
-        }));
-      } catch (err) {
-        const reason = err instanceof Error ? err.message : String(err);
-        setStatusMessage({
-          level: 'error',
-          text: `Could not reload built-in rig (${reason}).`,
-        });
-        return;
-      }
-    } else {
-      setTelemetry((prev) => ({
-        ...prev,
-        rigLabel: BUILTIN_RIG_LABEL,
-        isCustomSource: false,
-      }));
-    }
-    setStatusMessage({
-      level: 'info',
-      text: 'Switched back to built-in 2.5D Artwork Rig.',
-    });
-  }, [revokeCustomBlobUrls]);
+    await handleSelectBuiltInModel('hiyori');
+  }, [handleSelectBuiltInModel]);
 
-  // Interactive viewport wheel zoom (non-passive native listener prevents Chromium console warnings)
+  // Interactive viewport wheel zoom
   useEffect(() => {
     const el = viewportRef.current;
     if (!el) return;
@@ -976,6 +1396,7 @@ export function App() {
       startY: e.clientY,
       origPanX: stateRef.current.camera.panX,
       origPanY: stateRef.current.camera.panY,
+      moved: false,
     };
     setIsPanning(true);
   };
@@ -985,6 +1406,9 @@ export function App() {
     if (!pan.active || pan.pointerId !== e.pointerId) return;
     const dx = e.clientX - pan.startX;
     const dy = e.clientY - pan.startY;
+    if (Math.hypot(dx, dy) > 4) {
+      pan.moved = true;
+    }
     const nextCamera = clampCameraFraming({
       zoom: stateRef.current.camera.zoom,
       panX: pan.origPanX + dx,
@@ -995,10 +1419,26 @@ export function App() {
   };
 
   const handleViewportPointerUp = (e: React.PointerEvent<HTMLDivElement>) => {
-    if (panStateRef.current.pointerId === e.pointerId) {
-      panStateRef.current.active = false;
-      panStateRef.current.pointerId = -1;
+    const pan = panStateRef.current;
+    if (pan.pointerId === e.pointerId) {
+      const wasTap = !pan.moved;
+      pan.active = false;
+      pan.pointerId = -1;
       setIsPanning(false);
+
+      // Click/tap hit-area interaction in Demo Mode triggers native TapBody / TapHead motion!
+      if (
+        wasTap &&
+        activeEngineRef.current === 'live2d-cubism' &&
+        stateRef.current.trackingMode === 'demo' &&
+        viewportRef.current
+      ) {
+        const rect = viewportRef.current.getBoundingClientRect();
+        cubismStageRef.current?.triggerTapAt(
+          e.clientX - rect.left,
+          e.clientY - rect.top,
+        );
+      }
     }
   };
 
@@ -1061,7 +1501,7 @@ export function App() {
       studioState.trackingMode === 'demo' ? 'pose' : 'demo';
     updateStudioState({ trackingMode: nextMode });
     if (nextMode === 'pose') {
-      stageRef.current?.setPose(manualPoseRef.current);
+      pushPoseToActiveStage(manualPoseRef.current, { immediate: true });
     }
   };
 
@@ -1076,18 +1516,18 @@ export function App() {
         showCheckerboard ? 'alpha-checkerboard' : ''
       }`}
     >
-      {/* Hidden Multi-File Picker for Live2D .model3.json & custom rig_data.json */}
+      {/* Hidden Multi-File Picker for Live2D .zip archives, .model3.json bundles & 2.5D bindings */}
       <input
         ref={fileInputRef}
         type="file"
         multiple
-        accept=".json,.model3.json,.moc3,.png"
+        accept=".zip,.json,.model3.json,.moc3,.png,.wav,.mp3"
         onChange={handleFileInputChange}
         className="hidden"
         aria-hidden="true"
       />
 
-      {/* Full-Viewport PixiJS v8 2.5D WebGL Canvas Container */}
+      {/* Full-Viewport PixiJS v8 Live2D Cubism / 2.5D WebGL Canvas Container */}
       <div
         ref={viewportRef}
         id="rig25d-viewport"
@@ -1105,7 +1545,7 @@ export function App() {
         <div className="fixed inset-0 z-40 flex items-center justify-center bg-[#0b1021] p-6">
           <div className="studio-glass max-w-md rounded-2xl p-6 text-center">
             <h2 className="font-editorial text-2xl font-medium text-[#f2f4f9]">
-              2.5D WebGL Stage Unavailable
+              Live2D WebGL Stage Unavailable
             </h2>
             <p className="mt-2 text-xs leading-relaxed text-[#98a8c4]">
               {webglError}
@@ -1157,6 +1597,19 @@ export function App() {
               activeMotion={activeMotion}
               onPlayMotion={handlePlayMotion}
               onStopMotion={handleStopMotion}
+              activeModelId={activeModelId}
+              isSwitchingModel={isSwitchingModel}
+              onSelectBuiltInModel={(id) => void handleSelectBuiltInModel(id)}
+              onOpenModelPicker={() => fileInputRef.current?.click()}
+              nativeMotions={nativeMotions}
+              activeNativeMotion={activeNativeMotion}
+              onPlayNativeMotion={(group) => void handlePlayNativeMotion(group)}
+              onStopNativeMotion={handleStopNativeMotion}
+              nativeExpressions={nativeExpressions}
+              activeNativeExpression={activeNativeExpression}
+              onSelectNativeExpression={(name) =>
+                void handleSelectNativeExpression(name)
+              }
               isDebugQuery={isDebugQuery}
             />
           )}
@@ -1190,7 +1643,7 @@ export function App() {
         </>
       )}
 
-      {/* Brief unobtrusive toast ONLY when interactively hiding HUD via H/button (NEVER on ?hud=0 or debug hook) */}
+      {/* Brief unobtrusive toast ONLY when interactively hiding HUD via H/button */}
       {!hudVisible && hudToastVisible && (
         <div className="pointer-events-none fixed bottom-5 left-1/2 z-30 -translate-x-1/2">
           <div className="studio-glass rounded-full px-4 py-1.5 text-xs text-[#dce5f5]">
@@ -1203,7 +1656,6 @@ export function App() {
         </div>
       )}
 
-      {/* Full-viewport Live2D / Rig Drag & Drop Scrim */}
       <DropOverlay visible={isDraggingFiles} />
     </main>
   );

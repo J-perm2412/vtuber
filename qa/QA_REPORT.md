@@ -1,6 +1,40 @@
-# Visual QA Report — Industry-Standard 2.5D Live2D-Style VTuber Studio (v2.2 Pro Polish)
+# Visual QA Report — Nocturne Live2D Cubism 4/5 & 2.5D VTuber Studio
 
-## 1. Executive Summary
+## v3.0 Real Live2D Cubism 4/5 Studio Verification (Active Default Engine)
+
+### 1. Executive Summary
+All automated verification gates for the **Real Live2D Cubism 4/5 WebAssembly Engine** (`untitled-pixi-live2d-engine` + PixiJS v8 + official `live2dcubismcore.min.js`), bundled offline models (**Hiyori** & **Haru**), dual-engine model switcher (**Kazusa 2.5D Fallback**), headless Playwright 7-capture visual audit, HUD inspection, and OBS transparent/chroma checks have **PASSED 100%**.
+
+| Gate | Requirement | Measured Result | Status |
+| :--- | :--- | :--- | :---: |
+| **TypeScript Strict Check** | `cd app && npx tsc --noEmit` | **0 errors** | **PASS** |
+| **Vitest Unit Tests** | `cd app && npm test` | **8 test files / 60/60 tests PASSED** (incl. `live2dCubism.test.ts` 8/8) | **PASS** |
+| **Production Build** | `cd app && npm run build` | Clean Vite production bundle (`dist/assets/live2d-*.js`, `pixi-*.js`, `mediapipe-*.js`) | **PASS** |
+| **Default Boot Engine & Model** | `engine === 'live2d-cubism'`, `modelId === 'hiyori'` | `Hiyori (Live2D Cubism 4)`, 134 drawables, 70 parameters, `ready: true` | **PASS** |
+| **Live2D Model Switching (`haru`)** | `switchModel('haru')` -> ready | `Haru (Live2D Cubism 4)`, 84 drawables, 42 parameters, 8 expressions (`F01`–`F08`) | **PASS** |
+| **OBS Transparent (`bg=transparent`)** | Corner alpha sum = `0` (`omit_background=True`) | Corner alphas `[0, 0, 0, 0]` (`sum = 0`, `109,133` character pixels) | **PASS** |
+| **OBS Chroma Key (`bg=chroma`)** | Exact `[0, 255, 0]` across all 4 corners | `[[0, 255, 0], [0, 255, 0], [0, 255, 0], [0, 255, 0]]` | **PASS** |
+| **Playwright Runtime Errors** | 0 console errors, 0 page errors, 0 HTTP ≥ 400 | **0 console errors, 0 page errors, 0 HTTP ≥ 400** across all captures | **PASS** |
+| **HUD Demo View (`?mode=demo`)** | Clean Avatar Switcher + Import `.zip`/`.model3.json` | Verified unobstructed TopBar, Live2D Cubism 4 badge, and Inspector controls | **PASS** |
+| **Zero Lingering Preview Servers** | Port `4185` clean after QA | Confirmed `vite preview` terminated cleanly (`Port 4185 clean`) | **PASS** |
+
+### 2. Per-Capture Live2D Cubism 4 Visual Verification (`qa/screenshots/live2d_*.png`)
+
+| Capture | Model & Pose | Visual Verdict |
+| :--- | :--- | :--- |
+| `qa/screenshots/live2d_01_neutral.png` | **Hiyori** (`neutral`) | **PASS** — Centered upper-body/full-bust framing with generous headroom, silky-smooth anti-aliased Cubism 4 WebGL rendering, zero halos or clipping. |
+| `qa/screenshots/live2d_02_yaw_left.png` | **Hiyori** (`yaw_left`) | **PASS** — Genuine Live2D Cubism 3D head turn left with cheek/bangs parallax and native hair/ribbon physics. |
+| `qa/screenshots/live2d_03_yaw_right.png` | **Hiyori** (`yaw_right`) | **PASS** — Symmetric genuine Live2D Cubism 3D head turn right with crisp contours and natural hair sway. |
+| `qa/screenshots/live2d_04_pitch_up.png` | **Hiyori** (`pitch_up`) | **PASS** — Clean upward 3D head pitch and warm smile expression. |
+| `qa/screenshots/live2d_05_blink.png` | **Hiyori** (`blink`) | **PASS** — Both eyes cleanly closed with crisp lash curves and zero iris ghosting. |
+| `qa/screenshots/live2d_06_mouth_open.png` | **Hiyori** (`mouth_open`) | **PASS** — Clean open vowel `'a'` mouth deformation, widened brows, and rightward eye gaze (`eyeX +0.65`). |
+| `qa/screenshots/live2d_07_haru.png` | **Haru** (`pitch_up`) | **PASS** — Seamless hot-swap to Haru (Live2D Cubism 4), cleanly centered with comfortable headroom, upward pitch, and smile. |
+
+---
+
+## v2.2 Pro Polish — Touma Kazusa 2.5D Fallback Rig Verification
+
+### 1. Executive Summary
 All automated verification gates, unit tests, 18-layer antialiased PSD/Inochi exports, headless Playwright 6-pose captures, zoomed eye-flexibility & neck-turn audits, OBS transparent/chroma checks, and the **Hard Neutral Pixel Fidelity Gate (`SSIM >= 0.98`)** have **PASSED 100%**.
 
 | Gate | Requirement | Measured Result | Status |

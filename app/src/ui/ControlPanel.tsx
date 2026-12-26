@@ -3,6 +3,7 @@ import {
   Camera,
   Check,
   Copy,
+  FolderOpen,
   Layers,
   Mic,
   Play,
@@ -13,10 +14,17 @@ import {
   Sparkles,
   Square,
   Trash2,
+  User,
   Video,
   Waves,
 } from 'lucide-react';
 import type { Live2DModelDescriptor } from '../adapters/live2dAdapter';
+import {
+  BUILTIN_AVATAR_MODELS,
+  type AvatarModelId,
+  type BuiltInAvatarModelId,
+  type NativeMotionGroupInfo,
+} from '../live2d/types';
 import { MOTION_PRESET_LIST, type MotionPresetId } from '../rig25d';
 import type {
   BackgroundMode,
@@ -79,6 +87,17 @@ interface ControlPanelProps {
   activeMotion: MotionPresetId | null;
   onPlayMotion: (id: MotionPresetId) => void;
   onStopMotion: () => void;
+  activeModelId: AvatarModelId;
+  isSwitchingModel: boolean;
+  onSelectBuiltInModel: (id: BuiltInAvatarModelId) => void;
+  onOpenModelPicker: () => void;
+  nativeMotions: NativeMotionGroupInfo[];
+  activeNativeMotion: string | null;
+  onPlayNativeMotion: (group: string) => void;
+  onStopNativeMotion: () => void;
+  nativeExpressions: string[];
+  activeNativeExpression: string | null;
+  onSelectNativeExpression: (name: string | null) => void;
   isDebugQuery?: boolean;
 }
 
@@ -227,6 +246,17 @@ export function ControlPanel({
   activeMotion,
   onPlayMotion,
   onStopMotion,
+  activeModelId,
+  isSwitchingModel,
+  onSelectBuiltInModel,
+  onOpenModelPicker,
+  nativeMotions,
+  activeNativeMotion,
+  onPlayNativeMotion,
+  onStopNativeMotion,
+  nativeExpressions,
+  activeNativeExpression,
+  onSelectNativeExpression,
   isDebugQuery = false,
 }: ControlPanelProps) {
   const [presetName, setPresetName] = useState('');
@@ -296,6 +326,60 @@ export function ControlPanel({
         {/* TAB 1: TRACKING & POSE LAB */}
         {activeTab === 'tracking' && (
           <div className="space-y-4">
+            {/* Avatar Model Switcher (Live2D Cubism 4 primary + 2.5D Fallback + .zip/.model3.json import) */}
+            <div>
+              <div className="flex items-center justify-between">
+                <SectionLabel>Avatar Model</SectionLabel>
+                <span className="mb-2 inline-flex items-center gap-1 text-[10px] text-[#7f8da6]">
+                  <User className="h-3 w-3" />
+                  {isSwitchingModel ? 'Loading...' : telemetry.engine === 'live2d-cubism' ? 'Cubism 4/5' : '2.5D Rig'}
+                </span>
+              </div>
+              <div className="space-y-1.5">
+                {BUILTIN_AVATAR_MODELS.map((model) => {
+                  const selected = activeModelId === model.id;
+                  return (
+                    <button
+                      key={model.id}
+                      id={`avatar-model-${model.id}`}
+                      type="button"
+                      disabled={isSwitchingModel}
+                      onClick={() => onSelectBuiltInModel(model.id)}
+                      title={model.description}
+                      className={`flex w-full items-center justify-between rounded-xl border px-3 py-2 text-left transition-colors ${
+                        selected
+                          ? 'border-[#4fd0e8]/50 bg-[#15234a]/85 text-[#f5f8ff]'
+                          : 'border-white/[0.07] bg-white/[0.02] text-[#c5d1e3] hover:bg-white/[0.06] hover:text-white'
+                      } ${isSwitchingModel ? 'opacity-65 cursor-wait' : ''}`}
+                    >
+                      <span className="truncate text-xs font-medium">
+                        {model.label}
+                      </span>
+                      <span
+                        className={`font-mono-num shrink-0 rounded-md px-1.5 py-0.5 text-[10px] ${
+                          selected
+                            ? 'bg-[#4fd0e8]/20 text-[#4fd0e8]'
+                            : 'bg-white/[0.06] text-[#8d9cb4]'
+                        }`}
+                      >
+                        {model.badge}
+                      </span>
+                    </button>
+                  );
+                })}
+                <button
+                  id="btn-import-live2d-panel"
+                  type="button"
+                  disabled={isSwitchingModel}
+                  onClick={onOpenModelPicker}
+                  className="flex w-full items-center justify-center gap-1.5 rounded-xl border border-dashed border-[#7a8cff]/40 bg-[#7a8cff]/[0.07] px-3 py-2 text-[11px] font-medium text-[#d8e3ff] transition-colors hover:border-[#7a8cff]/70 hover:bg-[#7a8cff]/[0.14] hover:text-white"
+                >
+                  <FolderOpen className="h-3.5 w-3.5 text-[#7a8cff]" />
+                  <span>Import Live2D .zip / .model3.json</span>
+                </button>
+              </div>
+            </div>
+
             <div>
               <SectionLabel>Tracking Source</SectionLabel>
               <div className="grid grid-cols-4 gap-1.5">
@@ -650,71 +734,186 @@ export function ControlPanel({
               })}
             </div>
 
+            {/* Native Live2D Expressions (.exp3.json) when available */}
+            {telemetry.engine === 'live2d-cubism' &&
+              nativeExpressions.length > 0 && (
+                <div className="border-t border-white/[0.07] pt-3">
+                  <div className="flex items-center justify-between">
+                    <SectionLabel>Native Live2D Expressions</SectionLabel>
+                    {activeNativeExpression && (
+                      <button
+                        id="btn-reset-native-expression"
+                        type="button"
+                        onClick={() => onSelectNativeExpression(null)}
+                        className="mb-2 inline-flex items-center gap-1 text-[10px] font-medium text-[#4fd0e8] transition-colors hover:text-[#9ee8f7]"
+                      >
+                        <RotateCcw className="h-2.5 w-2.5" />
+                        Reset
+                      </button>
+                    )}
+                  </div>
+                  <div className="grid grid-cols-4 gap-1.5">
+                    {nativeExpressions.map((exprName) => {
+                      const active = activeNativeExpression === exprName;
+                      return (
+                        <button
+                          key={exprName}
+                          id={`native-expr-${exprName}`}
+                          type="button"
+                          onClick={() =>
+                            onSelectNativeExpression(active ? null : exprName)
+                          }
+                          className={`rounded-lg border px-2 py-1.5 text-[11px] font-medium transition-colors ${
+                            active
+                              ? 'border-[#4fd0e8]/55 bg-[#15234a]/85 text-[#f5f8ff]'
+                              : 'border-white/[0.06] bg-white/[0.02] text-[#c7d2e3] hover:border-[#4fd0e8]/30 hover:bg-white/[0.06] hover:text-white'
+                          }`}
+                        >
+                          <span className="truncate">{exprName}</span>
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+              )}
+
             {/* Live2D Motions / Gestures */}
-            <div className="border-t border-white/[0.07] pt-3">
-              <div className="flex items-center justify-between">
-                <SectionLabel>Live2D Motions</SectionLabel>
-                {activeMotion ? (
-                  <button
-                    id="btn-stop-motion"
-                    type="button"
-                    onClick={onStopMotion}
-                    className="mb-2 inline-flex items-center gap-1 text-[10px] font-medium text-[#4fd0e8] transition-colors hover:text-[#9ee8f7]"
-                  >
-                    <Square className="h-2.5 w-2.5 fill-current" />
-                    Stop
-                  </button>
+            {telemetry.engine === 'live2d-cubism' ? (
+              <div className="border-t border-white/[0.07] pt-3">
+                <div className="flex items-center justify-between">
+                  <SectionLabel>Native Live2D Motions</SectionLabel>
+                  {activeNativeMotion ? (
+                    <button
+                      id="btn-stop-native-motion"
+                      type="button"
+                      onClick={onStopNativeMotion}
+                      className="mb-2 inline-flex items-center gap-1 text-[10px] font-medium text-[#4fd0e8] transition-colors hover:text-[#9ee8f7]"
+                    >
+                      <Square className="h-2.5 w-2.5 fill-current" />
+                      Stop
+                    </button>
+                  ) : (
+                    <span className="mb-2 inline-flex items-center gap-1 text-[10px] text-[#7f8da6]">
+                      <Play className="h-2.5 w-2.5" />
+                      .motion3.json
+                    </span>
+                  )}
+                </div>
+
+                {nativeMotions.length > 0 ? (
+                  <div className="grid grid-cols-2 gap-1.5">
+                    {nativeMotions.map((motion, idx) => {
+                      const playing = activeNativeMotion === motion.group;
+                      const isLastOdd =
+                        nativeMotions.length % 2 === 1 &&
+                        idx === nativeMotions.length - 1;
+                      return (
+                        <button
+                          key={motion.group}
+                          id={`native-motion-${motion.group}`}
+                          type="button"
+                          onClick={() => onPlayNativeMotion(motion.group)}
+                          className={`flex items-center justify-between gap-2 rounded-xl border px-2.5 py-2 text-left transition-colors ${
+                            isLastOdd ? 'col-span-2' : ''
+                          } ${
+                            playing
+                              ? 'border-[#4fd0e8]/55 bg-[#15234a]/85 text-[#f5f8ff] shadow-[0_0_12px_rgba(79,208,232,0.16)]'
+                              : 'border-white/[0.06] bg-white/[0.02] text-[#c7d2e3] hover:border-[#4fd0e8]/30 hover:bg-white/[0.06] hover:text-white'
+                          }`}
+                        >
+                          <span className="flex min-w-0 items-center gap-1.5 text-[11px] font-medium">
+                            <span
+                              className={`h-1.5 w-1.5 shrink-0 rounded-full transition-colors ${
+                                playing
+                                  ? 'animate-pulse bg-[#4fd0e8]'
+                                  : 'bg-white/20'
+                              }`}
+                            />
+                            <span className="truncate">{motion.group}</span>
+                          </span>
+                          <span
+                            className={`font-mono-num shrink-0 text-[10px] ${
+                              playing ? 'text-[#4fd0e8]' : 'text-[#7f8ea6]'
+                            }`}
+                          >
+                            ×{motion.count}
+                          </span>
+                        </button>
+                      );
+                    })}
+                  </div>
                 ) : (
-                  <span className="mb-2 inline-flex items-center gap-1 text-[10px] text-[#7f8da6]">
-                    <Play className="h-2.5 w-2.5" />
-                    One-shot
-                  </span>
+                  <p className="text-[11px] text-[#7c8ba3]">
+                    No motion groups defined in this .model3.json.
+                  </p>
                 )}
               </div>
-
-              <div className="grid grid-cols-2 gap-1.5">
-                {MOTION_PRESET_LIST.map((motion, idx) => {
-                  const playing = activeMotion === motion.id;
-                  const isLastOdd =
-                    MOTION_PRESET_LIST.length % 2 === 1 &&
-                    idx === MOTION_PRESET_LIST.length - 1;
-                  return (
+            ) : (
+              <div className="border-t border-white/[0.07] pt-3">
+                <div className="flex items-center justify-between">
+                  <SectionLabel>2.5D Rig Motions</SectionLabel>
+                  {activeMotion ? (
                     <button
-                      key={motion.id}
-                      id={`motion-${motion.id}`}
+                      id="btn-stop-motion"
                       type="button"
-                      title={motion.description}
-                      onClick={() => onPlayMotion(motion.id)}
-                      className={`flex items-center justify-between gap-2 rounded-xl border px-2.5 py-2 text-left transition-colors ${
-                        isLastOdd ? 'col-span-2' : ''
-                      } ${
-                        playing
-                          ? 'border-[#4fd0e8]/55 bg-[#15234a]/85 text-[#f5f8ff] shadow-[0_0_12px_rgba(79,208,232,0.16)]'
-                          : 'border-white/[0.06] bg-white/[0.02] text-[#c7d2e3] hover:border-[#4fd0e8]/30 hover:bg-white/[0.06] hover:text-white'
-                      }`}
+                      onClick={onStopMotion}
+                      className="mb-2 inline-flex items-center gap-1 text-[10px] font-medium text-[#4fd0e8] transition-colors hover:text-[#9ee8f7]"
                     >
-                      <span className="flex min-w-0 items-center gap-1.5 text-[11px] font-medium">
-                        <span
-                          className={`h-1.5 w-1.5 shrink-0 rounded-full transition-colors ${
-                            playing
-                              ? 'animate-pulse bg-[#4fd0e8]'
-                              : 'bg-white/20'
-                          }`}
-                        />
-                        <span className="truncate">{motion.label}</span>
-                      </span>
-                      <span
-                        className={`font-mono-num shrink-0 text-[10px] ${
-                          playing ? 'text-[#4fd0e8]' : 'text-[#7f8ea6]'
+                      <Square className="h-2.5 w-2.5 fill-current" />
+                      Stop
+                    </button>
+                  ) : (
+                    <span className="mb-2 inline-flex items-center gap-1 text-[10px] text-[#7f8da6]">
+                      <Play className="h-2.5 w-2.5" />
+                      One-shot
+                    </span>
+                  )}
+                </div>
+
+                <div className="grid grid-cols-2 gap-1.5">
+                  {MOTION_PRESET_LIST.map((motion, idx) => {
+                    const playing = activeMotion === motion.id;
+                    const isLastOdd =
+                      MOTION_PRESET_LIST.length % 2 === 1 &&
+                      idx === MOTION_PRESET_LIST.length - 1;
+                    return (
+                      <button
+                        key={motion.id}
+                        id={`motion-${motion.id}`}
+                        type="button"
+                        title={motion.description}
+                        onClick={() => onPlayMotion(motion.id)}
+                        className={`flex items-center justify-between gap-2 rounded-xl border px-2.5 py-2 text-left transition-colors ${
+                          isLastOdd ? 'col-span-2' : ''
+                        } ${
+                          playing
+                            ? 'border-[#4fd0e8]/55 bg-[#15234a]/85 text-[#f5f8ff] shadow-[0_0_12px_rgba(79,208,232,0.16)]'
+                            : 'border-white/[0.06] bg-white/[0.02] text-[#c7d2e3] hover:border-[#4fd0e8]/30 hover:bg-white/[0.06] hover:text-white'
                         }`}
                       >
-                        {motion.durationSec.toFixed(1)}s
-                      </span>
-                    </button>
-                  );
-                })}
+                        <span className="flex min-w-0 items-center gap-1.5 text-[11px] font-medium">
+                          <span
+                            className={`h-1.5 w-1.5 shrink-0 rounded-full transition-colors ${
+                              playing
+                                ? 'animate-pulse bg-[#4fd0e8]'
+                                : 'bg-white/20'
+                            }`}
+                          />
+                          <span className="truncate">{motion.label}</span>
+                        </span>
+                        <span
+                          className={`font-mono-num shrink-0 text-[10px] ${
+                            playing ? 'text-[#4fd0e8]' : 'text-[#7f8ea6]'
+                          }`}
+                        >
+                          {motion.durationSec.toFixed(1)}s
+                        </span>
+                      </button>
+                    );
+                  })}
+                </div>
               </div>
-            </div>
+            )}
           </div>
         )}
 
@@ -768,7 +967,9 @@ export function ControlPanel({
             <div className="flex items-center justify-between rounded-xl border border-white/[0.06] bg-white/[0.015] px-3 py-2 text-[11px] text-[#8b99b1]">
               <span className="inline-flex items-center gap-1.5">
                 <Layers className="h-3.5 w-3.5 text-[#4fd0e8]" />
-                PixiJS v8 2.5D Mesh Rig
+                {telemetry.engine === 'live2d-cubism'
+                  ? 'Live2D Cubism 4/5 Core'
+                  : 'PixiJS v8 2.5D Mesh Rig'}
               </span>
               <span className="font-mono-num text-[10px] text-[#4fd0e8]">
                 {telemetry.canvasWidth}×{telemetry.canvasHeight}

@@ -17,15 +17,16 @@ export function DropOverlay({ visible }: DropOverlayProps) {
           <Upload className="h-5 w-5" />
         </div>
         <div className="font-editorial text-2xl font-medium tracking-wide text-[#f4f7fc]">
-          Drop Live2D or 2.5D Rig
+          Drop Live2D Cubism Model
         </div>
         <p className="mt-2 text-xs leading-relaxed text-[#98a8c4]">
-          Drop a Live2D Cubism{' '}
-          <code className="font-mono-num text-[#4fd0e8]">.model3.json</code>{' '}
-          (with optional <code className="font-mono-num text-[#c7d6f2]">.moc3</code>,
-          textures &amp; physics) or a custom{' '}
-          <code className="font-mono-num text-[#7a8cff]">rig_data.json</code>{' '}
-          manifest anywhere in the studio.
+          Drop any Live2D Cubism{' '}
+          <code className="font-mono-num text-[#4fd0e8]">.zip</code> archive or
+          model folder containing{' '}
+          <code className="font-mono-num text-[#c7d6f2]">.model3.json</code> +{' '}
+          <code className="font-mono-num text-[#c7d6f2]">.moc3</code> &amp;
+          textures — or a 2.5D{' '}
+          <code className="font-mono-num text-[#7a8cff]">bindings.json</code>.
         </p>
       </div>
     </div>

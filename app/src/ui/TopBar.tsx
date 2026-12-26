@@ -5,6 +5,7 @@ import {
   SlidersHorizontal,
   Sparkles,
 } from 'lucide-react';
+import type { StageEngineType } from '../live2d/types';
 import type { TrackingMode } from '../tracking/types';
 
 export interface StudioTelemetry {
@@ -17,6 +18,7 @@ export interface StudioTelemetry {
   canvasHeight: number;
   rigLabel: string;
   isCustomSource: boolean;
+  engine: StageEngineType;
 }
 
 interface TopBarProps {
@@ -47,18 +49,20 @@ export function TopBar({
   onRestoreBuiltInRig,
   onHideHud,
 }: TopBarProps) {
-  const layerBadge = telemetry.rigReady
-    ? `${telemetry.layerCount} Layers`
-    : 'Loading...';
+  const engineBadge = !telemetry.rigReady
+    ? 'Loading...'
+    : telemetry.engine === 'live2d-cubism'
+      ? 'Live2D Cubism 4'
+      : `${telemetry.layerCount} Layers`;
 
   return (
     <header className="pointer-events-none fixed inset-x-0 top-0 z-20 flex items-center justify-between gap-3 px-4 py-3.5 sm:px-6">
-      {/* Left: Nocturne 2.5D Studio brand & active rig badge */}
+      {/* Left: Nocturne Live2D Studio brand & active model badge */}
       <div className="pointer-events-auto flex items-center gap-3">
         <div className="studio-glass flex items-center gap-3 rounded-xl px-3.5 py-2">
           <div className="flex items-baseline gap-2">
             <h1 className="font-editorial text-[19px] font-medium tracking-[0.04em] text-[#f2f4f9]">
-              Nocturne 2.5D
+              Nocturne Live2D
             </h1>
             <span className="hidden text-[10px] uppercase tracking-[0.18em] text-[#7a8cff] sm:inline">
               VTuber Studio
@@ -72,7 +76,7 @@ export function TopBar({
               {telemetry.rigLabel}
             </span>
             <span className="font-mono-num rounded-md bg-[#15234a]/80 px-1.5 py-0.5 text-[10px] tracking-wide text-[#4fd0e8] border border-[#4fd0e8]/25">
-              {layerBadge}
+              {engineBadge}
             </span>
           </div>
 
@@ -81,11 +85,11 @@ export function TopBar({
               id="btn-restore-builtin-rig"
               type="button"
               onClick={onRestoreBuiltInRig}
-              title="Switch back to built-in 2.5D Artwork Rig"
+              title="Switch back to built-in Hiyori (Live2D Cubism 4)"
               className="ml-0.5 inline-flex items-center gap-1 rounded-md px-2 py-1 text-[11px] text-[#98a8c4] transition-colors hover:bg-white/[0.08] hover:text-[#f2f4f9]"
             >
               <RotateCcw className="h-3 w-3" />
-              <span className="hidden md:inline">Built-in Rig</span>
+              <span className="hidden md:inline">Default Model</span>
             </button>
           )}
         </div>
@@ -133,10 +137,10 @@ export function TopBar({
           type="button"
           onClick={onOpenModelPicker}
           className="studio-glass inline-flex items-center gap-1.5 rounded-xl px-3 py-2 text-xs font-medium text-[#e4ebf7] transition-colors hover:bg-white/[0.1] hover:text-white"
-          title="Load Live2D .model3.json or custom rig_data.json"
+          title="Import Live2D .zip archive or .model3.json files"
         >
           <FolderOpen className="h-3.5 w-3.5 text-[#7a8cff]" />
-          <span className="hidden sm:inline">Import Rig</span>
+          <span className="hidden sm:inline">Import Live2D</span>
         </button>
 
         <button
