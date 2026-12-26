@@ -3,6 +3,15 @@ export type ExpressionPreset = 'calm' | 'gentle_smile' | 'blush' | 'melancholic'
 export type BackgroundMode = 'transparent' | 'chroma' | 'piano';
 export type BackgroundMode25D = BackgroundMode;
 export type QaPoseName = 'neutral' | 'yaw_left' | 'yaw_right' | 'pitch_up' | 'blink' | 'mouth_open';
+export type MotionPresetId = 'nod_greet' | 'shy_tilt' | 'happy_bounce' | 'sigh' | 'look_around';
+
+export interface MotionPresetMeta {
+  id: MotionPresetId;
+  label: string;
+  shortLabel: string;
+  durationSec: number;
+  description: string;
+}
 
 export interface Vec2 {
   x: number;

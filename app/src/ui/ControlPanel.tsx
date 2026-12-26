@@ -5,16 +5,19 @@ import {
   Copy,
   Layers,
   Mic,
+  Play,
   Plus,
   RotateCcw,
   Sliders,
   Smile,
   Sparkles,
+  Square,
   Trash2,
   Video,
   Waves,
 } from 'lucide-react';
 import type { Live2DModelDescriptor } from '../adapters/live2dAdapter';
+import { MOTION_PRESET_LIST, type MotionPresetId } from '../rig25d';
 import type {
   BackgroundMode,
   ExpressionPreset,
@@ -40,6 +43,7 @@ export type ControlTab = 'tracking' | 'expressions' | 'lighting' | 'camera';
 export interface StudioControlsState {
   trackingMode: TrackingMode;
   demoTalking: boolean;
+  cursorLookAt: boolean;
   physicsEnabled: boolean;
   filterParams: OneEuroFilterParams;
   expression: ExpressionPreset;
@@ -72,6 +76,10 @@ interface ControlPanelProps {
   onCopyObsUrl: () => void;
   obsCopied: boolean;
   onRestoreBuiltInRig: () => void;
+  activeMotion: MotionPresetId | null;
+  onPlayMotion: (id: MotionPresetId) => void;
+  onStopMotion: () => void;
+  isDebugQuery?: boolean;
 }
 
 const TABS: Array<{ id: ControlTab; label: string }> = [
@@ -94,20 +102,28 @@ function ToggleRow({
   label,
   hint,
   checked,
+  disabled = false,
   onChange,
 }: {
   id: string;
   label: string;
   hint?: string;
   checked: boolean;
+  disabled?: boolean;
   onChange: (next: boolean) => void;
 }) {
   return (
-    <div className="flex items-center justify-between gap-3 py-1.5">
+    <div
+      className={`flex items-center justify-between gap-3 py-1.5 ${
+        disabled ? 'opacity-55' : ''
+      }`}
+    >
       <div className="min-w-0">
         <label
           htmlFor={id}
-          className="block cursor-pointer text-xs font-medium text-[#e4ebf7]"
+          className={`block text-xs font-medium text-[#e4ebf7] ${
+            disabled ? 'cursor-not-allowed' : 'cursor-pointer'
+          }`}
         >
           {label}
         </label>
@@ -118,8 +134,13 @@ function ToggleRow({
         type="button"
         role="switch"
         aria-checked={checked}
-        onClick={() => onChange(!checked)}
+        disabled={disabled}
+        onClick={() => {
+          if (!disabled) onChange(!checked);
+        }}
         className={`relative inline-flex h-5 w-9 shrink-0 items-center rounded-full border transition-colors ${
+          disabled ? 'cursor-not-allowed' : ''
+        } ${
           checked
             ? 'border-[#4fd0e8]/55 bg-[#15234a]'
             : 'border-white/12 bg-white/[0.06]'
@@ -203,6 +224,10 @@ export function ControlPanel({
   onCopyObsUrl,
   obsCopied,
   onRestoreBuiltInRig,
+  activeMotion,
+  onPlayMotion,
+  onStopMotion,
+  isDebugQuery = false,
 }: ControlPanelProps) {
   const [presetName, setPresetName] = useState('');
 
@@ -337,6 +362,24 @@ export function ControlPanel({
                   onChange={(demoTalking) => onUpdateState({ demoTalking })}
                 />
               )}
+              <ToggleRow
+                id="toggle-cursor-look-at"
+                label="Cursor Look-At"
+                hint={
+                  isDebugQuery
+                    ? 'Auto-disabled in ?debug=1 QA mode'
+                    : state.trackingMode === 'demo'
+                      ? 'Eyes & head gently follow your pointer'
+                      : 'Active in Demo mode (disabled in Pose Lab / QA)'
+                }
+                checked={
+                  !isDebugQuery &&
+                  state.trackingMode === 'demo' &&
+                  state.cursorLookAt
+                }
+                disabled={isDebugQuery || state.trackingMode !== 'demo'}
+                onChange={(cursorLookAt) => onUpdateState({ cursorLookAt })}
+              />
               <ToggleRow
                 id="toggle-hair-physics"
                 label="Hair & Sidelock Physics"
@@ -605,6 +648,72 @@ export function ControlPanel({
                   </button>
                 );
               })}
+            </div>
+
+            {/* Live2D Motions / Gestures */}
+            <div className="border-t border-white/[0.07] pt-3">
+              <div className="flex items-center justify-between">
+                <SectionLabel>Live2D Motions</SectionLabel>
+                {activeMotion ? (
+                  <button
+                    id="btn-stop-motion"
+                    type="button"
+                    onClick={onStopMotion}
+                    className="mb-2 inline-flex items-center gap-1 text-[10px] font-medium text-[#4fd0e8] transition-colors hover:text-[#9ee8f7]"
+                  >
+                    <Square className="h-2.5 w-2.5 fill-current" />
+                    Stop
+                  </button>
+                ) : (
+                  <span className="mb-2 inline-flex items-center gap-1 text-[10px] text-[#7f8da6]">
+                    <Play className="h-2.5 w-2.5" />
+                    One-shot
+                  </span>
+                )}
+              </div>
+
+              <div className="grid grid-cols-2 gap-1.5">
+                {MOTION_PRESET_LIST.map((motion, idx) => {
+                  const playing = activeMotion === motion.id;
+                  const isLastOdd =
+                    MOTION_PRESET_LIST.length % 2 === 1 &&
+                    idx === MOTION_PRESET_LIST.length - 1;
+                  return (
+                    <button
+                      key={motion.id}
+                      id={`motion-${motion.id}`}
+                      type="button"
+                      title={motion.description}
+                      onClick={() => onPlayMotion(motion.id)}
+                      className={`flex items-center justify-between gap-2 rounded-xl border px-2.5 py-2 text-left transition-colors ${
+                        isLastOdd ? 'col-span-2' : ''
+                      } ${
+                        playing
+                          ? 'border-[#4fd0e8]/55 bg-[#15234a]/85 text-[#f5f8ff] shadow-[0_0_12px_rgba(79,208,232,0.16)]'
+                          : 'border-white/[0.06] bg-white/[0.02] text-[#c7d2e3] hover:border-[#4fd0e8]/30 hover:bg-white/[0.06] hover:text-white'
+                      }`}
+                    >
+                      <span className="flex min-w-0 items-center gap-1.5 text-[11px] font-medium">
+                        <span
+                          className={`h-1.5 w-1.5 shrink-0 rounded-full transition-colors ${
+                            playing
+                              ? 'animate-pulse bg-[#4fd0e8]'
+                              : 'bg-white/20'
+                          }`}
+                        />
+                        <span className="truncate">{motion.label}</span>
+                      </span>
+                      <span
+                        className={`font-mono-num shrink-0 text-[10px] ${
+                          playing ? 'text-[#4fd0e8]' : 'text-[#7f8ea6]'
+                        }`}
+                      >
+                        {motion.durationSec.toFixed(1)}s
+                      </span>
+                    </button>
+                  );
+                })}
+              </div>
             </div>
           </div>
         )}

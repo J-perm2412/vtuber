@@ -25,12 +25,14 @@ import {
   type Ticker,
 } from 'pixi.js';
 import { Live2DDeformerTree } from './deformerTree';
+import { EyeOpenBouncePhysics, Live2DMotionPlayer } from './idleAnimator';
 import { Live2DParameterBus } from './parameters';
 import { Live2DPhysicsEngine } from './physicsEngine';
 import {
   createDefaultRig25DPose,
   createDefaultVisualOptions,
   type BindingsData,
+  type MotionPresetId,
   type PartBinding,
   type Rig25DDebugInfo,
   type Rig25DPose,
@@ -82,6 +84,11 @@ function clamp(v: number, min: number, max: number): number {
 
 function lerp(a: number, b: number, t: number): number {
   return a + (b - a) * t;
+}
+
+function smoothstep(edge0: number, edge1: number, x: number): number {
+  const t = clamp((x - edge0) / Math.max(1e-6, edge1 - edge0), 0, 1);
+  return t * t * (3 - 2 * t);
 }
 
 function createGridBuffers(bbox: { x: number; y: number; width: number; height: number }, cols: number, rows: number): GridBuffers {
@@ -158,6 +165,8 @@ export class Rig25DStage {
   private bus = new Live2DParameterBus();
   private deformerTree: Live2DDeformerTree | null = null;
   private physicsEngine: Live2DPhysicsEngine | null = null;
+  private motionPlayer = new Live2DMotionPlayer();
+  private eyeBounce = new EyeOpenBouncePhysics();
   private runtimeParts: RuntimePart[] = [];
   private partMap = new Map<string, RuntimePart>();
   private motes: AmbientMote[] = [];
@@ -166,6 +175,12 @@ export class Rig25DStage {
 
   private targetPose: Rig25DPose = createDefaultRig25DPose();
   private currentPose: Rig25DPose = createDefaultRig25DPose();
+  private effectivePose: Rig25DPose = createDefaultRig25DPose();
+  private cursorLookEnabled = false;
+  private cursorTargetX = 0;
+  private cursorTargetY = 0;
+  private cursorCurrentX = 0;
+  private cursorCurrentY = 0;
   private visualOptions: Rig25DVisualOptions = createDefaultVisualOptions('piano');
   private ready = false;
   private destroyed = false;
@@ -244,8 +259,9 @@ export class Rig25DStage {
 
     this.clearParts();
     this.bindings = data;
-    this.deformerTree = new Live2DDeformerTree(data.deformer_tree);
+    this.deformerTree = new Live2DDeformerTree(data.deformer_tree, data.landmarks);
     this.physicsEngine = new Live2DPhysicsEngine(data.physics);
+    this.eyeBounce.reset();
 
     const sortedParts = [...data.parts].sort((a, b) => a.z_index - b.z_index);
 
@@ -358,13 +374,41 @@ export class Rig25DStage {
       ...pose,
     };
     if (options?.immediate) {
+      this.motionPlayer.stop();
+      this.eyeBounce.reset();
+      this.cursorCurrentX = 0;
+      this.cursorCurrentY = 0;
       this.currentPose = { ...this.targetPose };
-      this.bus.applyRig25DPose(this.currentPose);
+      this.effectivePose = { ...this.targetPose };
+      this.bus.applyRig25DPose(this.effectivePose);
       this.physicsEngine?.settle(this.bus, this.visualOptions.physicsEnabled);
       this.applyDeformation();
       if (this.app) {
         this.app.renderer.render(this.app.stage);
       }
+    }
+  }
+
+  playMotion(id: MotionPresetId): void {
+    this.motionPlayer.play(id);
+  }
+
+  stopMotion(): void {
+    this.motionPlayer.stop();
+  }
+
+  getActiveMotion(): MotionPresetId | null {
+    return this.motionPlayer.getActiveMotion();
+  }
+
+  setCursorLookAt(normX: number, normY: number, enabled: boolean): void {
+    this.cursorLookEnabled = enabled;
+    if (enabled) {
+      this.cursorTargetX = clamp(normX, -1, 1);
+      this.cursorTargetY = clamp(normY, -1, 1);
+    } else {
+      this.cursorTargetX = 0;
+      this.cursorTargetY = 0;
     }
   }
 
@@ -555,7 +599,41 @@ export class Rig25DStage {
       breathing: lerp(this.currentPose.breathing ?? 0, this.targetPose.breathing ?? 0, alpha),
     };
 
-    this.bus.applyRig25DPose(this.currentPose);
+    // Smoothly approach gentle cursor look-at offsets (decays cleanly to 0 when disabled)
+    const cursorAlpha = 1 - Math.exp(-9 * dt);
+    const desiredCursorX = this.cursorLookEnabled ? this.cursorTargetX : 0;
+    const desiredCursorY = this.cursorLookEnabled ? this.cursorTargetY : 0;
+    this.cursorCurrentX = lerp(this.cursorCurrentX, desiredCursorX, cursorAlpha);
+    this.cursorCurrentY = lerp(this.cursorCurrentY, desiredCursorY, cursorAlpha);
+    if (!this.cursorLookEnabled && Math.abs(this.cursorCurrentX) < 1e-4) this.cursorCurrentX = 0;
+    if (!this.cursorLookEnabled && Math.abs(this.cursorCurrentY) < 1e-4) this.cursorCurrentY = 0;
+
+    // Sample active Live2D gesture motion clip (if playing)
+    const motionDelta = this.motionPlayer.sample(dt);
+
+    // Blend base pose + subtle cursor look-at + active motion clip
+    const cursorYaw = this.cursorCurrentX * 7.5;
+    const cursorPitch = this.cursorCurrentY * 5.0;
+    const cursorEyeX = this.cursorCurrentX * 0.45;
+    const cursorEyeY = this.cursorCurrentY * 0.35;
+
+    this.effectivePose = {
+      yaw: clamp(this.currentPose.yaw + cursorYaw + (motionDelta?.yaw ?? 0), -30, 30),
+      pitch: clamp(this.currentPose.pitch + cursorPitch + (motionDelta?.pitch ?? 0), -30, 30),
+      roll: clamp(this.currentPose.roll + (motionDelta?.roll ?? 0), -30, 30),
+      blinkLeft: clamp(Math.max(this.currentPose.blinkLeft, motionDelta?.blinkLeft ?? 0), 0, 1),
+      blinkRight: clamp(Math.max(this.currentPose.blinkRight, motionDelta?.blinkRight ?? 0), 0, 1),
+      eyeX: clamp(this.currentPose.eyeX + cursorEyeX + (motionDelta?.eyeX ?? 0), -1, 1),
+      eyeY: clamp(this.currentPose.eyeY + cursorEyeY + (motionDelta?.eyeY ?? 0), -1, 1),
+      mouthOpen: clamp(Math.max(this.currentPose.mouthOpen, motionDelta?.mouthOpen ?? 0), 0, 1),
+      vowel: motionDelta?.vowel ?? this.currentPose.vowel,
+      expression: motionDelta?.expression ?? this.currentPose.expression,
+      browLift: clamp((this.currentPose.browLift ?? 0) + (motionDelta?.browLift ?? 0), -1, 1),
+      breathing: clamp((this.currentPose.breathing ?? 0) + (motionDelta?.breathing ?? 0), 0, 1),
+    };
+
+    this.bus.applyRig25DPose(this.effectivePose);
+    this.eyeBounce.step(dt, this.bus.get('ParamEyeLOpen'), this.bus.get('ParamEyeROpen'));
     this.physicsEngine?.step(dt, this.bus, this.visualOptions.physicsEnabled);
     this.applyDeformation();
 
@@ -577,6 +655,7 @@ export class Rig25DStage {
     const params = this.bus.snapshot();
     this.deformerTree.update(params);
 
+    const eyeBounce = this.eyeBounce.sample();
     const eyeLOpen = params.ParamEyeLOpen;
     const eyeROpen = params.ParamEyeROpen;
     const blinkL = clamp(1 - eyeLOpen, 0, 1);
@@ -584,16 +663,23 @@ export class Rig25DStage {
     const eyeX = params.ParamEyeBallX;
     const eyeY = params.ParamEyeBallY;
     const gazeMag = Math.hypot(eyeX, eyeY);
-    const gazeActive = gazeMag > 0.02;
-    const gazeAlpha = gazeActive ? clamp((gazeMag - 0.02) / 0.14, 0, 1) : 0;
+    const bounceActive =
+      Math.abs(eyeBounce.irisScaleL - 1.0) > 1e-4 || Math.abs(eyeBounce.irisScaleR - 1.0) > 1e-4;
+    const gazeActive = gazeMag > 0.02 || bounceActive;
+    const gazeAlpha = gazeActive
+      ? clamp(Math.max((gazeMag - 0.02) / 0.14, bounceActive ? 0.85 : 0), 0, 1)
+      : 0;
 
     const mouthOpen = params.ParamMouthOpenY;
-    const expr = this.currentPose.expression;
-    const vowel = this.currentPose.vowel;
+    const expr = this.effectivePose.expression;
+    const vowel = this.effectivePose.vowel;
 
     const canvasW = this.bindings.canvas_size.width;
     const gazeShiftMaxX = canvasW * 0.011;
     const gazeShiftMaxY = canvasW * 0.008;
+    const yawNorm = clamp(params.ParamAngleX / (this.bindings.deformer_tree.head_xy_warp.yaw_max_deg || 18), -1, 1);
+    const rollNorm = clamp(params.ParamAngleZ / (this.bindings.deformer_tree.head_xy_warp.roll_max_deg || 15), -1, 1);
+    const chinY = this.deformerTree.getChinY();
 
     for (const part of this.runtimeParts) {
       const { def, buffers } = part;
@@ -645,6 +731,8 @@ export class Rig25DStage {
       const hairParamVal = def.physics_param ? (params[def.physics_param as keyof typeof params] ?? 0) : 0;
       const hasPhysicsBend = Boolean(chain && Math.abs(hairParamVal) > 1e-5);
       const maxBendPx = role === 'back_hair' ? canvasW * 0.032 : canvasW * 0.036;
+      const isSideHair = role === 'side_hair_l' || role === 'side_hair_r';
+      const isBackHair = role === 'back_hair';
 
       // Vowel shape scaling factors for MouthOverlay
       let mouthScaleX = 1.0;
@@ -660,14 +748,20 @@ export class Rig25DStage {
 
       const pivX = def.pivot.x;
       const pivY = def.pivot.y;
+      const irisScale =
+        role === 'iris_l' ? eyeBounce.irisScaleL : role === 'iris_r' ? eyeBounce.irisScaleR : 1.0;
 
       for (let i = 0; i < vCount; i++) {
         let vx = base[i * 2];
         let vy = base[i * 2 + 1];
         const vCoord = uvs[i * 2 + 1];
 
-        // Iris gaze translation inside sclera mask
+        // Iris gaze translation + post-blink Live2D micro-bounce scale inside sclera mask
         if (role === 'iris_l' || role === 'iris_r') {
+          if (Math.abs(irisScale - 1.0) > 1e-4) {
+            vx = pivX + (vx - pivX) * irisScale;
+            vy = pivY + (vy - pivY) * irisScale;
+          }
           vx += eyeX * gazeShiftMaxX;
           vy -= eyeY * gazeShiftMaxY;
         }
@@ -685,11 +779,39 @@ export class Rig25DStage {
           vy = pivY + (vy - pivY) * mouthScaleY;
         }
 
-        // Multi-point curved pendulum mesh bend (strictly 0 at v=0 root, smoothly bent along tips)
-        if (hasPhysicsBend && chain) {
-          const bend = chain.sampleBend(vCoord);
-          vx += bend * maxBendPx;
-          vy += Math.abs(bend) * maxBendPx * 0.08 * vCoord;
+        // Temple-anchored SideHairL/R:
+        //  - Roots (v = 0..0.15) pinned 100% to HeadXYWarp at temple with subtle near/far perspective X-shift
+        //  - Lower strand (v > 0.15) smoothly transitions into curved pendulum swing + gentle vertical gravity droop
+        if (isSideHair) {
+          const rootAnchor = 1 - smoothstep(0.15, 0.36, vCoord);
+          if (Math.abs(yawNorm) > 1e-5) {
+            // Far sidelock tucks gently inward toward cheek; near sidelock stays open
+            const sideSign = role === 'side_hair_l' ? -1 : 1;
+            const farTuck = sideSign * yawNorm > 0 ? -sideSign * Math.abs(yawNorm) * 4.5 : sideSign * Math.abs(yawNorm) * 1.8;
+            vx += farTuck * (0.45 + 0.55 * rootAnchor);
+          }
+          if (vCoord > 0.15) {
+            const strandT = (vCoord - 0.15) / 0.85;
+            const swayWeight = smoothstep(0.15, 0.34, vCoord);
+            if (hasPhysicsBend && chain) {
+              const bend = chain.sampleBend(strandT) * swayWeight;
+              vx += bend * maxBendPx;
+              vy += Math.abs(bend) * maxBendPx * 0.10 * strandT;
+            }
+            if (Math.abs(rollNorm) > 1e-5) {
+              // Subtle vertical gravity droop on head tilt
+              vy += Math.abs(rollNorm) * canvasW * 0.004 * swayWeight * strandT;
+            }
+          }
+        } else if (hasPhysicsBend && chain) {
+          // Multi-point curved pendulum mesh bend
+          // For BackHair, keep upper crown (vy <= chinY) 100% locked with zero physics detachment
+          const crownMask = isBackHair ? smoothstep(chinY, chinY + 180, vy) : 1.0;
+          if (crownMask > 1e-4) {
+            const bend = chain.sampleBend(vCoord) * crownMask;
+            vx += bend * maxBendPx;
+            vy += Math.abs(bend) * maxBendPx * 0.08 * vCoord * crownMask;
+          }
         }
 
         // Hierarchical Live2D Deformer Tree evaluation (exact identity at neutral!)

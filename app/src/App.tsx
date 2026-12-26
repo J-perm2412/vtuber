@@ -8,6 +8,7 @@ import { Rig25DStage } from './rig25d/Rig25DStage';
 import {
   QA_POSE_PRESETS,
   type BindingsData,
+  type MotionPresetId,
   type Rig25DDebugInfo,
   type Rig25DPose,
 } from './rig25d/types';
@@ -53,6 +54,7 @@ export interface VtuberDebugState {
 
 export interface VtuberDebugApi {
   setPose: (pose: Partial<Rig25DPose> | NamedPosePreset) => void;
+  playMotion: (id: MotionPresetId) => void;
   setBackground: (mode: BackgroundMode) => void;
   setHudVisible: (visible: boolean) => void;
   setCamera: (opts: Partial<CameraFraming>) => void;
@@ -105,6 +107,15 @@ export function App() {
     [],
   );
 
+  const isDebugQuery = useMemo(() => {
+    if (typeof window === 'undefined') return false;
+    const rawDebug = new URLSearchParams(window.location.search)
+      .get('debug')
+      ?.toLowerCase()
+      .trim();
+    return rawDebug === '1' || rawDebug === 'true';
+  }, []);
+
   const initialPose = useMemo<Rig25DPose>(() => {
     if (initialQuery.initialPosePreset) {
       return { ...QA_POSE_PRESETS[initialQuery.initialPosePreset] };
@@ -115,6 +126,7 @@ export function App() {
   const [studioState, setStudioState] = useState<StudioControlsState>(() => ({
     trackingMode: initialQuery.trackingMode,
     demoTalking: true,
+    cursorLookAt: !isDebugQuery && initialQuery.trackingMode === 'demo',
     physicsEnabled: true,
     filterParams: {
       minCutoff: 1.2,
@@ -130,6 +142,7 @@ export function App() {
 
   const [manualPose, setManualPose] = useState<Rig25DPose>(initialPose);
   const [livePose, setLivePose] = useState<Rig25DPose>(initialPose);
+  const [activeMotion, setActiveMotion] = useState<MotionPresetId | null>(null);
   const [hudVisible, setHudVisible] = useState<boolean>(initialQuery.hudVisible);
   const [hudToastVisible, setHudToastVisible] = useState<boolean>(false);
   const [panelOpen, setPanelOpen] = useState<boolean>(true);
@@ -172,6 +185,8 @@ export function App() {
   const stateRef = useRef<StudioControlsState>(studioState);
   const manualPoseRef = useRef<Rig25DPose>(manualPose);
   const livePoseRef = useRef<Rig25DPose>(livePose);
+  const activeMotionRef = useRef<MotionPresetId | null>(null);
+  const pointerNormRef = useRef<{ x: number; y: number }>({ x: 0, y: 0 });
   const hudVisibleRef = useRef<boolean>(hudVisible);
   const rigReadyRef = useRef<boolean>(false);
   const dragDepthRef = useRef<number>(0);
@@ -232,6 +247,35 @@ export function App() {
     });
   }, []);
 
+  const syncCursorLookAtToStage = useCallback(
+    (next: StudioControlsState = stateRef.current) => {
+      const stage = stageRef.current;
+      if (!stage) return;
+      const enabled =
+        !isDebugQuery && next.cursorLookAt && next.trackingMode === 'demo';
+      stage.setCursorLookAt(
+        enabled ? pointerNormRef.current.x : 0,
+        enabled ? pointerNormRef.current.y : 0,
+        enabled,
+      );
+    },
+    [isDebugQuery],
+  );
+
+  const handlePlayMotion = useCallback((id: MotionPresetId) => {
+    const stage = stageRef.current;
+    if (!stage) return;
+    stage.playMotion(id);
+    activeMotionRef.current = id;
+    setActiveMotion(id);
+  }, []);
+
+  const handleStopMotion = useCallback(() => {
+    stageRef.current?.stopMotion();
+    activeMotionRef.current = null;
+    setActiveMotion(null);
+  }, []);
+
   const updateStudioState = useCallback(
     (partial: Partial<StudioControlsState>) => {
       const prev = stateRef.current;
@@ -271,6 +315,7 @@ export function App() {
       }
 
       pushVisualOptionsToStage(next);
+      syncCursorLookAtToStage(next);
 
       // Keep manual pose expression in sync when user changes expression in Pose Lab
       if (
@@ -288,7 +333,7 @@ export function App() {
         stageRef.current?.setPose(updatedPose);
       }
     },
-    [pushVisualOptionsToStage, syncDocumentBackground],
+    [pushVisualOptionsToStage, syncCursorLookAtToStage, syncDocumentBackground],
   );
 
   const applyManualPose = useCallback(
@@ -322,6 +367,12 @@ export function App() {
         stateRef.current = nextState;
         setStudioState(nextState);
       }
+
+      // Stop any active motion and disable cursor look-at so QA/manual poses stay 100% deterministic
+      stageRef.current?.stopMotion();
+      activeMotionRef.current = null;
+      setActiveMotion(null);
+      stageRef.current?.setCursorLookAt(0, 0, false);
 
       stageRef.current?.setPose(nextPose, { immediate: options.immediate });
     },
@@ -386,9 +437,12 @@ export function App() {
         if (cancelled) return;
         rigReadyRef.current = true;
         pushVisualOptionsToStage(stateRef.current);
+        syncCursorLookAtToStage(stateRef.current);
 
         // If booted with ?pose=... or switched to pose mode during boot, snap & settle immediately!
         if (stateRef.current.trackingMode === 'pose') {
+          stage.stopMotion();
+          stage.setCursorLookAt(0, 0, false);
           stage.setPose(manualPoseRef.current, { immediate: true });
         }
 
@@ -471,6 +525,12 @@ export function App() {
           stage.setPose(smoothed);
         }
         // In 'pose' mode, manualPose is applied directly via sliders / presets / __VTUBER_DEBUG__
+
+        const stageMotion = stage.getActiveMotion();
+        if (stageMotion !== activeMotionRef.current) {
+          activeMotionRef.current = stageMotion;
+          setActiveMotion(stageMotion);
+        }
       }
 
       if (nowMs - lastLivePoseSyncMs >= 120) {
@@ -506,7 +566,7 @@ export function App() {
       rigReadyRef.current = false;
       revokeCustomBlobUrls();
     };
-  }, [pushVisualOptionsToStage, revokeCustomBlobUrls]);
+  }, [pushVisualOptionsToStage, revokeCustomBlobUrls, syncCursorLookAtToStage]);
 
   // Manage Webcam / Microphone hardware lifecycle cleanly on mode transitions
   useEffect(() => {
@@ -525,11 +585,53 @@ export function App() {
     }
   }, [studioState.trackingMode]);
 
+  // Track pointer position across the viewport for natural Cursor Look-At in Demo mode
+  useEffect(() => {
+    const handlePointerMove = (e: PointerEvent) => {
+      const width = Math.max(1, window.innerWidth);
+      const height = Math.max(1, window.innerHeight);
+      const nx = clamp((e.clientX / width) * 2 - 1, -1, 1);
+      const ny = clamp(-((e.clientY / height) * 2 - 1), -1, 1);
+      pointerNormRef.current = { x: nx, y: ny };
+
+      const enabled =
+        !isDebugQuery &&
+        stateRef.current.cursorLookAt &&
+        stateRef.current.trackingMode === 'demo';
+      stageRef.current?.setCursorLookAt(
+        enabled ? nx : 0,
+        enabled ? ny : 0,
+        enabled,
+      );
+    };
+
+    const handleRecenter = () => {
+      pointerNormRef.current = { x: 0, y: 0 };
+      const enabled =
+        !isDebugQuery &&
+        stateRef.current.cursorLookAt &&
+        stateRef.current.trackingMode === 'demo';
+      stageRef.current?.setCursorLookAt(0, 0, enabled);
+    };
+
+    window.addEventListener('pointermove', handlePointerMove, { passive: true });
+    document.documentElement.addEventListener('mouseleave', handleRecenter);
+    window.addEventListener('blur', handleRecenter);
+    return () => {
+      window.removeEventListener('pointermove', handlePointerMove);
+      document.documentElement.removeEventListener('mouseleave', handleRecenter);
+      window.removeEventListener('blur', handleRecenter);
+    };
+  }, [isDebugQuery]);
+
   // Attach strongly typed window.__VTUBER_DEBUG__ hook for automated visual QA
   useEffect(() => {
     const debugApi: VtuberDebugApi = {
       setPose: (poseOrPreset) => {
         applyManualPose(poseOrPreset, { immediate: true });
+      },
+      playMotion: (id) => {
+        handlePlayMotion(id);
       },
       setBackground: (mode) => {
         const nextParticles = mode === 'piano';
@@ -592,7 +694,12 @@ export function App() {
         delete window.__VTUBER_DEBUG__;
       }
     };
-  }, [applyManualPose, pushVisualOptionsToStage, syncDocumentBackground]);
+  }, [
+    applyManualPose,
+    handlePlayMotion,
+    pushVisualOptionsToStage,
+    syncDocumentBackground,
+  ]);
 
   const toggleHudVisibility = useCallback(() => {
     const next = !hudVisibleRef.current;
@@ -1047,6 +1154,10 @@ export function App() {
               onCopyObsUrl={handleCopyObsUrl}
               obsCopied={obsCopied}
               onRestoreBuiltInRig={() => void handleRestoreBuiltInRig()}
+              activeMotion={activeMotion}
+              onPlayMotion={handlePlayMotion}
+              onStopMotion={handleStopMotion}
+              isDebugQuery={isDebugQuery}
             />
           )}
 

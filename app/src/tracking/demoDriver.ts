@@ -1,5 +1,5 @@
 import { trackingFrameToRig25DPose } from './blendshapeMapper';
-import { clamp, computeIdleBreathing } from './headRotation';
+import { clamp } from './headRotation';
 import {
   createNeutralExpressionWeights,
   type ExpressionPreset,
@@ -7,17 +7,164 @@ import {
   type TrackingFrame,
 } from './types';
 
+const DEG_TO_RAD = Math.PI / 180;
+
 function smoothstep(edge0: number, edge1: number, x: number): number {
   const t = clamp((x - edge0) / (edge1 - edge0), 0, 1);
   return t * t * (3 - 2 * t);
 }
 
 /**
- * Deterministic hash in [0, 1) for pseudo-random blink & saccade timing without frame jitter.
+ * Deterministic hash in [0, 1) for pseudo-random blink, saccade, and phrase timing
+ * without frame-to-frame jitter.
  */
 function deterministicHash(seed: number): number {
   const x = Math.sin(seed * 127.1 + 311.7) * 43758.5453123;
   return x - Math.floor(x);
+}
+
+/**
+ * Asymmetric organic breathing cycle (~3.8s):
+ * smooth inhale -> gentle top hold -> relaxed longer exhale -> calm trough.
+ * Returns normalized breath value in [0, 1].
+ */
+export function sampleOrganicBreathing(elapsedSec: number): number {
+  const period = 3.8;
+  const phase = (((elapsedSec % period) + period) % period) / period;
+
+  if (phase < 0.36) {
+    // Smooth inhale (0 -> 1)
+    const u = phase / 0.36;
+    return 0.5 - 0.5 * Math.cos(Math.PI * smoothstep(0, 1, u));
+  }
+  if (phase < 0.48) {
+    // Gentle poised hold near peak
+    const u = (phase - 0.36) / 0.12;
+    return 1 - 0.05 * smoothstep(0, 1, u);
+  }
+  if (phase < 0.9) {
+    // Relaxed, longer exhale (0.95 -> 0)
+    const u = (phase - 0.48) / 0.42;
+    const easeOut = 1 - Math.pow(1 - u, 1.55);
+    return 0.95 * (1 - easeOut);
+  }
+  // Calm resting pause before next inhale
+  return 0;
+}
+
+/**
+ * Realistic fast-close / soft-open blink pulse in [0, 1].
+ * Eyelids snap shut rapidly (~55ms), hold briefly (~25ms), then open softly (~130ms).
+ */
+function evaluateBlinkPulse(localTime: number, duration = 0.21): number {
+  if (localTime < 0 || localTime > duration) return 0;
+  const closeEnd = duration * 0.26;
+  const holdEnd = duration * 0.38;
+
+  if (localTime < closeEnd) {
+    const u = localTime / closeEnd;
+    // Fast-close ease-out curve (snaps shut quickly)
+    return 1 - Math.pow(1 - u, 2.2);
+  }
+  if (localTime < holdEnd) {
+    return 1;
+  }
+  const u = (localTime - holdEnd) / (duration - holdEnd);
+  // Soft-open curve (languid, natural eyelid lift)
+  return Math.pow(1 - smoothstep(0, 1, u), 1.35);
+}
+
+/**
+ * Irregular natural blinking with intervals strictly in [3.0s, 5.2s]
+ * plus occasional quick double-blinks (~22% of cycles).
+ */
+export function sampleNaturalBlink(elapsedSec: number): number {
+  const bucketSec = 4.1;
+  const baseBucket = Math.floor(elapsedSec / bucketSec);
+  let blink = 0;
+
+  for (let offset = -1; offset <= 1; offset += 1) {
+    const k = baseBucket + offset;
+    if (k < 0) continue;
+
+    // Jitter in [0, 1.1] guarantees consecutive blink intervals in [3.0s, 5.2s]
+    const jitter = deterministicHash(k * 17 + 11) * 1.1;
+    const startSec = k * bucketSec + 0.5 + jitter;
+    const local = elapsedSec - startSec;
+
+    blink = Math.max(blink, evaluateBlinkPulse(local, 0.21));
+
+    // Occasional quick double-blink
+    const isDoubleBlink = deterministicHash(k * 31 + 73) > 0.78;
+    if (isDoubleBlink) {
+      blink = Math.max(blink, evaluateBlinkPulse(local - 0.26, 0.18));
+    }
+  }
+
+  return clamp(blink, 0, 1);
+}
+
+/**
+ * Samples the underlying smooth attention target in normalized [-1, 1] coordinates
+ * (+x = viewer right, +y = up). Eyes lead this target immediately while the head
+ * follows ~150ms later for authentic Live2D eye-lead-head anticipation.
+ */
+function sampleAttentionTarget(timeSec: number): { x: number; y: number } {
+  const t = Math.max(0, timeSec);
+  const dwellSec = 2.75;
+  const idx = Math.floor(t / dwellSec);
+  const frac = (t - idx * dwellSec) / dwellSec;
+
+  const targetForIndex = (i: number): { x: number; y: number } => {
+    // Frequently return near center to maintain attentive viewer eye contact
+    const centerBias = deterministicHash(i * 19 + 5);
+    if (centerBias < 0.42) {
+      return {
+        x: (deterministicHash(i * 7 + 1) - 0.5) * 0.22,
+        y: (deterministicHash(i * 11 + 3) - 0.46) * 0.16,
+      };
+    }
+    return {
+      x: (deterministicHash(i * 7 + 1) - 0.5) * 1.15,
+      y: (deterministicHash(i * 11 + 3) - 0.48) * 0.72,
+    };
+  };
+
+  const prev = targetForIndex(Math.max(0, idx - 1));
+  const curr = targetForIndex(idx);
+  const blend = smoothstep(0.0, 0.22, frac);
+
+  const driftX =
+    0.26 * Math.sin(t * 0.37 + 0.4) +
+    0.11 * Math.sin(t * 0.79 + 1.9);
+  const driftY =
+    0.16 * Math.sin(t * 0.49 + 0.8) +
+    0.07 * Math.cos(t * 1.07 + 0.2);
+
+  return {
+    x: clamp(prev.x + (curr.x - prev.x) * blend + driftX, -1, 1),
+    y: clamp(prev.y + (curr.y - prev.y) * blend + driftY, -1, 1),
+  };
+}
+
+/**
+ * Subtle high-speed ocular micro-saccades for lifelike eye presence.
+ */
+function sampleMicroSaccade(timeSec: number): { x: number; y: number } {
+  const period = 1.05;
+  const idx = Math.floor(timeSec / period);
+  const frac = (timeSec - idx * period) / period;
+  const snap = smoothstep(0.0, 0.06, frac);
+
+  const prevX = (deterministicHash(idx * 23 + 9) - 0.5) * 0.14;
+  const nextX = (deterministicHash((idx + 1) * 23 + 9) - 0.5) * 0.14;
+  const prevY = (deterministicHash(idx * 29 + 13) - 0.5) * 0.09;
+  const nextY = (deterministicHash((idx + 1) * 29 + 13) - 0.5) * 0.09;
+
+  return {
+    x: prevX + (nextX - prevX) * snap,
+    y: prevY + (nextY - prevY) * snap,
+  };
 }
 
 export interface DemoDriverOptions {
@@ -27,10 +174,12 @@ export interface DemoDriverOptions {
 
 /**
  * Simulation / Demo Driver Mode (No Webcam).
- * Produces deterministic, organic head movement, eye saccades, natural blinking
- * (including occasional double-blinks), smooth breathing, and vowel-rich talking lip-sync
- * waves so the 2.5D PixiJS Rig + Hair Physics + VFX + OBS pipeline can be previewed
- * smoothly without any camera or microphone hardware.
+ * Produces deterministic, authentic Live2D VTuber behavioral dynamics:
+ * - Asymmetric organic breathing (~3.8s cycle) with subtle head micro-nod
+ * - Natural eye-lead-head anticipation (~150ms eye lead) + ocular micro-saccades
+ * - Fast-close / soft-open irregular blinking (~3.0–5.2s) + occasional double-blinks
+ * - Graceful head & body sway within safe 2.5D bounds (yaw ±12°, pitch ±7°, roll ±6°)
+ * - Expressive conversational lip-sync bursts with brief pauses and varied A/I/U/E/O vowels
  */
 export class DemoTrackingDriver {
   private talkingEnabled = true;
@@ -50,134 +199,158 @@ export class DemoTrackingDriver {
   sample(elapsedSec: number): TrackingFrame {
     const t = Number.isFinite(elapsedSec) ? Math.max(0, elapsedSec) : 0;
 
-    // 1. Multi-frequency graceful head sway (calm, composed mature VN poise)
-    const yaw =
-      0.19 * Math.sin(t * 0.43 + 0.2) +
-      0.08 * Math.sin(t * 0.91 + 1.4) +
-      0.03 * Math.cos(t * 1.57);
+    // 1. Asymmetric organic breathing (~3.8s cycle) in [0, 1]
+    const breathing = sampleOrganicBreathing(t);
 
-    const pitch =
-      0.055 * Math.sin(t * 0.58 + 0.7) +
-      0.025 * Math.cos(t * 1.13 + 0.3) -
-      0.018;
+    // 2. Eye-lead-head anticipation (~150ms): eyes sample target at t, head follows at t - 0.15s
+    const EYE_LEAD_SEC = 0.15;
+    const eyeTarget = sampleAttentionTarget(t);
+    const headTarget = sampleAttentionTarget(Math.max(0, t - EYE_LEAD_SEC));
+    const micro = sampleMicroSaccade(t);
 
-    const roll =
-      0.075 * Math.sin(t * 0.37 + 2.1) +
-      0.032 * Math.sin(t * 0.83 + 0.5);
+    // Graceful poised head sway within safe natural 2.5D ranges (yaw ±12°, pitch ±7°, roll ±6°)
+    const swayYawDeg =
+      4.4 * Math.sin(t * 0.34 + 0.25) +
+      1.8 * Math.sin(t * 0.73 + 1.55);
+    const swayPitchDeg =
+      1.6 * Math.sin(t * 0.46 + 0.65) +
+      0.7 * Math.cos(t * 0.97 + 0.35);
+    const breathMicroNodDeg = (breathing - 0.45) * 1.15;
 
-    // 2. Organic blinking with occasional double-blinks (~3.85s average cycle)
-    const blinkCycleSec = 3.85;
-    const cycleIndex = Math.floor(t / blinkCycleSec);
-    const cycleOffset = t - cycleIndex * blinkCycleSec;
-    const jitterStart = 0.4 + deterministicHash(cycleIndex + 11) * 1.9;
-    const isDoubleBlink = deterministicHash(cycleIndex + 73) > 0.74;
-
-    const blinkPulse = (localTime: number, duration = 0.19): number => {
-      if (localTime < 0 || localTime > duration) return 0;
-      const half = duration * 0.42;
-      if (localTime < half) {
-        return smoothstep(0, half, localTime);
-      }
-      return 1 - smoothstep(half, duration, localTime);
-    };
-
-    let blinkAmount = blinkPulse(cycleOffset - jitterStart, 0.19);
-    if (isDoubleBlink) {
-      blinkAmount = Math.max(
-        blinkAmount,
-        blinkPulse(cycleOffset - (jitterStart + 0.27), 0.17),
-      );
-    }
-
-    // 3. Organic eye saccades: fixate for ~2.4s then smoothly shift gaze
-    const saccadePeriod = 2.4;
-    const saccadeIndex = Math.floor(t / saccadePeriod);
-    const saccadeFrac = (t - saccadeIndex * saccadePeriod) / saccadePeriod;
-    const transition = smoothstep(0.0, 0.14, saccadeFrac);
-
-    const prevX = (deterministicHash(saccadeIndex * 3 + 1) - 0.5) * 0.75;
-    const nextX = (deterministicHash((saccadeIndex + 1) * 3 + 1) - 0.5) * 0.75;
-    const prevY = (deterministicHash(saccadeIndex * 5 + 2) - 0.48) * 0.45;
-    const nextY = (deterministicHash((saccadeIndex + 1) * 5 + 2) - 0.48) * 0.45;
-
-    // Gentle gaze convergence counteracting head yaw slightly so she keeps eye contact
-    const gazeX = clamp(
-      prevX + (nextX - prevX) * transition - yaw * 0.45,
-      -0.75,
-      0.75,
+    const yawDeg = clamp(headTarget.x * 6.8 + swayYawDeg, -12, 12);
+    const pitchDeg = clamp(
+      headTarget.y * 3.8 + swayPitchDeg + breathMicroNodDeg,
+      -7,
+      7,
     );
-    const gazeY = clamp(
-      prevY + (nextY - prevY) * transition - pitch * 0.35,
-      -0.5,
-      0.5,
+    const rollDeg = clamp(
+      2.8 * Math.sin(t * 0.31 + 2.0) +
+        1.25 * Math.sin(t * 0.67 + 0.45) +
+        headTarget.x * 1.65,
+      -6,
+      6,
     );
 
-    // 4. Breathing cycle in [0, 1]
-    const breathPose = computeIdleBreathing(t);
-    const breathing = clamp(breathPose.shoulderLift / 0.0045, 0, 1);
+    // Eye gaze leads the head toward eyeTarget, then subtly settles as head follows
+    const headFollowX = yawDeg / 16;
+    const headFollowY = pitchDeg / 11;
+    const eyeX = clamp(
+      eyeTarget.x * 0.72 - headFollowX * 0.28 + micro.x,
+      -0.8,
+      0.8,
+    );
+    const eyeY = clamp(
+      eyeTarget.y * 0.56 - headFollowY * 0.22 + micro.y,
+      -0.55,
+      0.55,
+    );
 
-    // 5. Conversational vowel lip-sync waves with realistic phrase pauses
+    // 3. Fast-close / soft-open irregular blinking (~3.0–5.2s + occasional double-blink)
+    const blinkAmount = sampleNaturalBlink(t);
+
+    // 4. Assemble VRM expression weights (lookRight -> +eyeX, lookUp -> +eyeY)
     const expressions = createNeutralExpressionWeights();
     expressions.blinkLeft = blinkAmount;
     expressions.blinkRight = blinkAmount;
-    expressions.lookLeft = Math.max(0, gazeX);
-    expressions.lookRight = Math.max(0, -gazeX);
-    expressions.lookUp = Math.max(0, gazeY);
-    expressions.lookDown = Math.max(0, -gazeY);
+    expressions.lookRight = Math.max(0, eyeX);
+    expressions.lookLeft = Math.max(0, -eyeX);
+    expressions.lookUp = Math.max(0, eyeY);
+    expressions.lookDown = Math.max(0, -eyeY);
 
-    expressions.relaxed = 0.12 + 0.06 * Math.sin(t * 0.31);
-    expressions.blush = 0.12;
+    expressions.relaxed = 0.12 + 0.05 * Math.sin(t * 0.29);
+    expressions.blush = 0.1;
+
+    // 5. Expressive conversational lip-sync bursts with brief pauses & varied A/I/U/E/O vowels
+    let speechPitchNodDeg = 0;
+    let speechBrowBoost = 0;
 
     if (this.talkingEnabled) {
-      const phraseCycle = t % 5.5;
-      const phraseEnvelope =
-        smoothstep(0.15, 0.5, phraseCycle) *
-        (1 - smoothstep(3.25, 3.7, phraseCycle));
+      const phrasePeriod = 6.2;
+      const phraseIdx = Math.floor(t / phrasePeriod);
+      const phraseTime = t - phraseIdx * phrasePeriod;
+      const activeEnd = 2.6 + deterministicHash(phraseIdx * 13 + 7) * 1.1; // 2.6s–3.7s speaking
 
-      const syllableGate =
-        Math.max(
+      // Smooth phrase envelope with a natural mid-phrase breath/comma dip
+      const phraseGate =
+        smoothstep(0.18, 0.36, phraseTime) *
+        (1 - smoothstep(activeEnd - 0.22, activeEnd, phraseTime));
+      const commaCenter = activeEnd * 0.52;
+      const commaPause =
+        1 -
+        0.88 *
+          smoothstep(commaCenter - 0.18, commaCenter - 0.04, phraseTime) *
+          (1 - smoothstep(commaCenter + 0.06, commaCenter + 0.22, phraseTime));
+
+      const effectivePhrase = phraseGate * commaPause;
+
+      if (effectivePhrase > 0.02) {
+        const syllableDur = 0.22;
+        const sylIdx = Math.floor(t / syllableDur);
+        const sylFrac = (t - sylIdx * syllableDur) / syllableDur;
+
+        // Crisp syllable attack & soft release so consonants briefly close between vowels
+        const syllableShape =
+          smoothstep(0.0, 0.22, sylFrac) *
+          (1 - smoothstep(0.62, 0.96, sylFrac));
+        const sylStress = 0.52 + 0.48 * deterministicHash(sylIdx * 41 + 3);
+        const speechAmp = clamp(
+          effectivePhrase * syllableShape * sylStress * 0.88,
           0,
-          0.55 +
-            0.45 * Math.sin(t * 7.8) * Math.cos(t * 2.9 + 0.4) +
-            0.2 * Math.sin(t * 13.2),
-        ) * phraseEnvelope;
-
-      const vowelPhase = (t * 2.35) % 5;
-      const vowelWeight = (center: number): number => {
-        const dist = Math.min(
-          Math.abs(vowelPhase - center),
-          5 - Math.abs(vowelPhase - center),
+          0.84,
         );
-        return Math.max(0, 1 - dist * 0.92);
-      };
 
-      const speechAmp = clamp(syllableGate * 0.78, 0, 0.85);
-      expressions.aa = clamp(speechAmp * (0.45 + 0.65 * vowelWeight(0)), 0, 0.82);
-      expressions.ih = clamp(speechAmp * 0.62 * vowelWeight(1), 0, 0.65);
-      expressions.ou = clamp(speechAmp * 0.68 * vowelWeight(2), 0, 0.68);
-      expressions.ee = clamp(speechAmp * 0.58 * vowelWeight(3), 0, 0.62);
-      expressions.oh = clamp(speechAmp * 0.72 * vowelWeight(4), 0, 0.74);
+        // Varied deterministic vowel selection across a / i / u / e / o
+        const vowelRoll = deterministicHash(sylIdx * 53 + 17);
+        const nextVowelRoll = deterministicHash((sylIdx + 1) * 53 + 17);
+        const pickVowel = (r: number): 0 | 1 | 2 | 3 | 4 => {
+          if (r < 0.27) return 0; // aa
+          if (r < 0.46) return 1; // ih
+          if (r < 0.64) return 2; // ou
+          if (r < 0.82) return 3; // ee
+          return 4; // oh
+        };
 
-      const talkNod = speechAmp * 0.03 * Math.sin(t * 3.1);
-      return {
-        timestampSec: t,
-        headRotation: {
-          pitch: pitch + talkNod,
-          yaw,
-          roll,
-        },
-        expressions,
-        browLift: 0.06 * Math.sin(t * 0.72) + speechAmp * 0.08,
-        breathing,
-        hasSignal: true,
-      };
+        const currV = pickVowel(vowelRoll);
+        const nextV = pickVowel(nextVowelRoll);
+        const coarticulation = smoothstep(0.72, 1.0, sylFrac) * 0.35;
+        const vWeights = [0, 0, 0, 0, 0];
+        vWeights[currV] += 1 - coarticulation;
+        vWeights[nextV] += coarticulation;
+
+        expressions.aa = clamp(speechAmp * vWeights[0] * 0.96, 0, 0.82);
+        expressions.ih = clamp(speechAmp * vWeights[1] * 0.72, 0, 0.68);
+        expressions.ou = clamp(speechAmp * vWeights[2] * 0.76, 0, 0.7);
+        expressions.ee = clamp(speechAmp * vWeights[3] * 0.7, 0, 0.66);
+        expressions.oh = clamp(speechAmp * vWeights[4] * 0.84, 0, 0.76);
+
+        speechPitchNodDeg = speechAmp * 1.15 * Math.sin(t * 3.4);
+        speechBrowBoost = speechAmp * 0.09;
+      }
     }
+
+    const finalPitchDeg = clamp(pitchDeg + speechPitchNodDeg, -7, 7);
+
+    // Convert Rig25D degrees (+yaw=right, +pitch=up, +roll=CW) to HeadRotation radians (negated)
+    const headRotation = {
+      yaw: -yawDeg * DEG_TO_RAD,
+      pitch: -finalPitchDeg * DEG_TO_RAD,
+      roll: -rollDeg * DEG_TO_RAD,
+    };
+
+    const browLift = clamp(
+      0.045 * Math.sin(t * 0.58) +
+        (breathing - 0.5) * 0.035 +
+        speechBrowBoost -
+        blinkAmount * 0.04,
+      -1,
+      1,
+    );
 
     return {
       timestampSec: t,
-      headRotation: { pitch, yaw, roll },
+      headRotation,
       expressions,
-      browLift: 0.04 * Math.sin(t * 0.52),
+      browLift,
       breathing,
       hasSignal: true,
     };

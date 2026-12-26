@@ -5,12 +5,18 @@ import {
   WarpDeformer,
   evaluateHeadKeyform3x3,
 } from './deformerTree';
+import {
+  EyeOpenBouncePhysics,
+  Live2DMotionPlayer,
+  MOTION_PRESET_INFO,
+} from './idleAnimator';
 import { Live2DParameterBus } from './parameters';
 import { Live2DPhysicsEngine, PendulumChain } from './physicsEngine';
 import {
   QA_POSE_PRESETS,
   createDefaultRig25DPose,
   type DeformerTreeConfig,
+  type MotionPresetId,
   type PhysicsChainConfig,
 } from './types';
 
@@ -203,5 +209,179 @@ describe('Live2DPhysicsEngine (Multi-Point Damped Pendulum)', () => {
     }
     expect(chain.sampleBend(0)).toBe(0);
     expect(Math.abs(chain.sampleBend(1))).toBeGreaterThan(Math.abs(chain.sampleBend(0.25)));
+  });
+});
+
+describe('Live2D 2.5D Volume & Anti-Artifact Deformers', () => {
+  const SAMPLE_LANDMARKS = {
+    head_center: { x: 699, y: 378 },
+    neck_pivot: { x: 699, y: 618 },
+    chin: { x: 699, y: 591 },
+  };
+
+  it('locks upper BackHair crown 100% to HeadXYWarp while counter-shifting lower hanging hair', () => {
+    const bus = new Live2DParameterBus();
+    bus.applyRig25DPose(QA_POSE_PRESETS.yaw_left);
+    const tree = new Live2DDeformerTree(SAMPLE_DEFORMER_CONFIG, SAMPLE_LANDMARKS);
+    tree.update(bus.snapshot());
+
+    // Crown vertices (y <= chin.y = 591) must match HeadUnified (depth_z = 0.12) identically!
+    const crownHead = tree.transformVertex(699, 220, 'HeadXYWarp', 0.12);
+    const crownBack = tree.transformVertex(699, 220, 'BodyWarp', -0.45);
+    expect(crownBack.x).toBeCloseTo(crownHead.x, 4);
+    expect(crownBack.y).toBeCloseTo(crownHead.y, 4);
+
+    // Temple / jawline boundary (y = 580 <= 591) also locked with zero split
+    const jawHead = tree.transformVertex(860, 580, 'HeadXYWarp', 0.12);
+    const jawBack = tree.transformVertex(860, 580, 'BodyWarp', -0.45);
+    expect(jawBack.x).toBeCloseTo(jawHead.x, 4);
+    expect(jawBack.y).toBeCloseTo(jawHead.y, 4);
+
+    // Lower hanging hair behind shoulders (y = 950 > chin.y + 180) shifts opposite to yaw for 2.5D depth
+    const lowerBack = tree.transformVertex(699, 950, 'BodyWarp', -0.45);
+    expect(lowerBack.x).toBeGreaterThan(699); // yaw_left (-25 deg) -> lower back hair counter-shifts right (+X)
+  });
+
+  it('produces 3D cylindrical dome perspective foreshortening on HeadXYWarp (far side compresses more than near side)', () => {
+    const bus = new Live2DParameterBus();
+    bus.applyRig25DPose(QA_POSE_PRESETS.yaw_left);
+    const tree = new Live2DDeformerTree(SAMPLE_DEFORMER_CONFIG, SAMPLE_LANDMARKS);
+    expect(tree.headXYWarp.cols).toBeGreaterThanOrEqual(6);
+    expect(tree.headXYWarp.rows).toBeGreaterThanOrEqual(6);
+    tree.update(bus.snapshot());
+
+    // Sample left cheek (far side on yaw_left), nose center, and right cheek (near side on yaw_left)
+    const cx = 700;
+    const span = 220;
+    const y = 400;
+    const leftPt = tree.transformVertex(cx - span, y, 'HeadXYWarp', 0.12);
+    const midPt = tree.transformVertex(cx, y, 'HeadXYWarp', 0.12);
+    const rightPt = tree.transformVertex(cx + span, y, 'HeadXYWarp', 0.12);
+
+    const farWidth = midPt.x - leftPt.x;
+    const nearWidth = rightPt.x - midPt.x;
+    // Far side compresses noticeably compared to near side on 3D cylindrical yaw
+    expect(farWidth).toBeLessThan(span - 3);
+    expect(nearWidth).toBeGreaterThan(farWidth + 5);
+  });
+
+  it('applies seamless neck-glue follow on BodyTorso near neck_pivot while keeping shoulders/waist anchored', () => {
+    const bus = new Live2DParameterBus();
+    bus.applyRig25DPose(QA_POSE_PRESETS.yaw_right);
+    const tree = new Live2DDeformerTree(SAMPLE_DEFORMER_CONFIG, SAMPLE_LANDMARKS);
+    tree.update(bus.snapshot());
+
+    // Vertex right on upper neck follows HeadXYWarp + NeckRotation smoothly
+    const neckPt = tree.transformVertex(699, 600, 'BodyWarp', 0.0);
+    const pureBodyAtNeck = tree.bodyRotation.transformPoint(
+      tree.bodyWarp.transformPoint(699, 600).x,
+      tree.bodyWarp.transformPoint(699, 600).y,
+    );
+    expect(neckPt.x - pureBodyAtNeck.x).toBeGreaterThan(5);
+
+    // Shoulder/waist vertex far from neck_pivot stays pure BodyWarp -> BodyRotation
+    const waistPt = tree.transformVertex(699, 1200, 'BodyWarp', 0.0);
+    const pureBodyAtWaist = tree.bodyRotation.transformPoint(
+      tree.bodyWarp.transformPoint(699, 1200).x,
+      tree.bodyWarp.transformPoint(699, 1200).y,
+    );
+    expect(waistPt.x).toBeCloseTo(pureBodyAtWaist.x, 4);
+    expect(waistPt.y).toBeCloseTo(pureBodyAtWaist.y, 4);
+  });
+});
+
+describe('Live2DMotionPlayer & EyeOpenBouncePhysics', () => {
+  const ALL_MOTIONS: MotionPresetId[] = [
+    'nod_greet',
+    'shy_tilt',
+    'happy_bounce',
+    'sigh',
+    'look_around',
+  ];
+
+  it('plays all 5 Live2D motion clips with smooth ease-in/out envelope and clean completion', () => {
+    const player = new Live2DMotionPlayer();
+    expect(player.isPlaying()).toBe(false);
+    expect(player.getActiveMotion()).toBeNull();
+    expect(player.sample(1 / 60)).toBeNull();
+
+    for (const id of ALL_MOTIONS) {
+      const meta = MOTION_PRESET_INFO[id];
+      player.play(id);
+      expect(player.isPlaying()).toBe(true);
+      expect(player.getActiveMotion()).toBe(id);
+
+      // Very start of clip has near-zero displacement (smooth ease-in)
+      const first = player.sample(0.005);
+      expect(first).not.toBeNull();
+      expect(Math.abs(first!.yaw ?? 0)).toBeLessThan(1.5);
+      expect(Math.abs(first!.pitch ?? 0)).toBeLessThan(1.5);
+
+      // Step through clip and verify meaningful motion occurs mid-clip
+      let maxMotion = 0;
+      const steps = Math.ceil((meta.durationSec + 0.1) * 60);
+      for (let i = 0; i < steps; i++) {
+        const s = player.sample(1 / 60);
+        if (s) {
+          maxMotion = Math.max(
+            maxMotion,
+            Math.abs(s.yaw ?? 0),
+            Math.abs(s.pitch ?? 0),
+            Math.abs(s.roll ?? 0),
+          );
+        }
+      }
+      expect(maxMotion).toBeGreaterThan(4);
+      // Clip finishes cleanly and returns to idle
+      expect(player.isPlaying()).toBe(false);
+      expect(player.getActiveMotion()).toBeNull();
+    }
+  });
+
+  it('implements authentic eye-lead-head anticipation in look_around', () => {
+    const player = new Live2DMotionPlayer();
+    player.play('look_around');
+    // At t = 0.22s (early into left glance), eyeX should already be shifting left ahead of head yaw
+    let eyeAtEarly = 0;
+    let yawAtEarly = 0;
+    for (let i = 0; i < 14; i++) {
+      const s = player.sample(1 / 60);
+      if (s) {
+        eyeAtEarly = s.eyeX ?? 0;
+        yawAtEarly = s.yaw ?? 0;
+      }
+    }
+    expect(eyeAtEarly).toBeLessThan(-0.08);
+    expect(Math.abs(eyeAtEarly)).toBeGreaterThan(Math.abs(yawAtEarly) / 20);
+
+    player.stop();
+    expect(player.isPlaying()).toBe(false);
+  });
+
+  it('keeps EyeOpenBouncePhysics at exact 1.0 iris scale at neutral and triggers micro-overshoot after blink', () => {
+    const bounce = new EyeOpenBouncePhysics();
+    expect(bounce.sample().irisScaleL).toBe(1.0);
+    expect(bounce.sample().irisScaleR).toBe(1.0);
+
+    // Steady open at neutral -> stays identically 1.0
+    for (let i = 0; i < 10; i++) {
+      const s = bounce.step(1 / 60, 1.0, 1.0);
+      expect(s.irisScaleL).toBe(1.0);
+      expect(s.irisScaleR).toBe(1.0);
+    }
+
+    // Close eyes (blink), then open rapidly -> triggers subtle elastic iris scale overshoot
+    bounce.step(1 / 60, 0.1, 0.1);
+    bounce.step(1 / 60, 0.0, 0.0);
+    bounce.step(1 / 60, 0.5, 0.5);
+    const onOpen = bounce.step(1 / 60, 1.0, 1.0);
+    expect(onOpen.irisScaleL).toBeGreaterThan(1.0);
+    expect(onOpen.irisScaleL).toBeLessThan(1.08);
+
+    // Settles cleanly back to 1.0
+    for (let i = 0; i < 45; i++) {
+      bounce.step(1 / 60, 1.0, 1.0);
+    }
+    expect(bounce.sample().irisScaleL).toBeCloseTo(1.0, 3);
   });
 });

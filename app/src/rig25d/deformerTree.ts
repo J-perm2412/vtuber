@@ -25,6 +25,15 @@ function degToRad(deg: number): number {
   return (deg * Math.PI) / 180;
 }
 
+function lerp(a: number, b: number, t: number): number {
+  return a + (b - a) * t;
+}
+
+function smoothstep(edge0: number, edge1: number, x: number): number {
+  const t = clamp((x - edge0) / Math.max(1e-6, edge1 - edge0), 0, 1);
+  return t * t * (3 - 2 * t);
+}
+
 /**
  * 2D Pivot Rotation Deformer.
  */
@@ -153,6 +162,10 @@ export class WarpDeformer {
 /**
  * Keyform 3x3 grid offsets for a single control point `(u, v) in [0, 1]^2`
  * across `(kx, ky) in {-1, 0, +1} x {-1, 0, +1}`.
+ *
+ * Uses genuine 3D cylindrical / spherical head dome projection so Yaw produces real
+ * horizontal perspective foreshortening (far side compresses, near side opens, central
+ * features arc across the curved dome) and Pitch produces natural vertical dome curvature.
  */
 export function evaluateHeadKeyform3x3(
   u: number,
@@ -170,24 +183,45 @@ export function evaluateHeadKeyform3x3(
   const corner = (kx: number, ky: number): Vec2 => {
     if (kx === 0 && ky === 0) return { x: 0, y: 0 };
     const cx = u - 0.5; // [-0.5, +0.5]
-    const cy = v - 0.52; // centered slightly on mid-face
+    const cy = v - 0.46; // centered on mid-face (eyes/nose)
 
-    // Smooth dome depth profile: strongest near facial center (eyes/nose/mouth), gentler at outer edges
-    const radial = Math.exp(-((cx * cx) / 0.16 + (cy * cy) / 0.20));
-    const faceWeight = 0.45 + 0.55 * radial;
+    // Smooth dome curvature across horizontal & vertical face axes
+    const domeCos = Math.cos(clamp(cx * 2.35, -1.42, 1.42));
+    const vertProfile = Math.exp(-Math.pow((v - 0.46) / 0.34, 2));
 
-    // 2.5D Yaw (kx): shift features in turn direction + subtle perspective foreshortening
-    // Far side compresses slightly while preserving slender V-line chin
-    const yawDx = kx * yawShiftPx * faceWeight - kx * (cx * cx) * yawShiftPx * 0.28;
-    const yawDy = kx * cx * (cy + 0.1) * yawShiftPx * 0.14;
+    // 1. 3D Cylindrical Yaw Projection (kx in {-1, 0, +1}):
+    // Maps horizontal face strip onto a cylinder rotated by deltaX so the far side
+    // (where kx * cx > 0) compresses naturally while the near side stays full and open.
+    let yawDx = 0;
+    let yawDy = 0;
+    if (kx !== 0) {
+      const alpha = cx * 1.65;
+      const deltaX = kx * 0.34;
+      const cylX = (Math.sin(alpha + deltaX) - Math.sin(alpha)) / Math.sin(0.34);
+      const vertDome = 0.56 + 0.44 * vertProfile;
+      // Add subtle far-side perspective foreshortening while preserving slender V-line chin
+      yawDx = cylX * yawShiftPx * vertDome - kx * (cx * cx) * yawShiftPx * 0.22;
+      yawDy = kx * cx * (cy + 0.08) * yawShiftPx * 0.16;
+    }
 
-    // 2.5D Pitch (ky > 0 = look up): facial features rise cleanly, crown compresses slightly, chin lifts
-    const pitchDx = ky * cx * (0.5 - v) * pitchShiftPx * 0.18;
-    const pitchDy = -ky * pitchShiftPx * (0.48 + 0.52 * radial) - ky * cy * pitchShiftPx * 0.22;
+    // 2. 3D Vertical Dome Curvature on Pitch (ky > 0 = look up, ky < 0 = look down):
+    // Looking up lifts central facial features along a curved arc, gently raises jawline/chin,
+    // and slightly compresses upper forehead/crown; looking down drops eyes/mouth and brings
+    // bangs slightly forward/down.
+    let pitchDx = 0;
+    let pitchDy = 0;
+    if (ky !== 0) {
+      const beta = (v - 0.46) * 1.55;
+      const deltaY = -ky * 0.30;
+      const cylY = (Math.sin(beta + deltaY) - Math.sin(beta)) / Math.sin(0.30);
+      const horizDome = 0.58 + 0.42 * domeCos;
+      pitchDy = cylY * pitchShiftPx * horizDome;
+      pitchDx = ky * cx * (0.46 - v) * pitchShiftPx * 0.20;
+    }
 
-    // Corner interaction (diagonal turn + tilt): keep cheek/chin contour cohesive
+    // 3. Corner interaction (diagonal yaw + pitch): keep cheek/chin contour cohesive
     const diagDx = kx * ky * cy * yawShiftPx * 0.10;
-    const diagDy = -kx * ky * cx * pitchShiftPx * 0.08;
+    const diagDy = -kx * ky * cx * pitchShiftPx * 0.09;
 
     return {
       x: yawDx + pitchDx + diagDx,
@@ -221,7 +255,12 @@ export function evaluateHeadKeyform3x3(
  * Full Hierarchical Live2D Deformer Tree.
  *
  * Evaluates all deformers in canonical parent-to-child order:
- *   BodyRotation -> BodyWarp -> NeckRotation -> HeadRoll -> HeadXYWarp
+ *   BodyRotation -> BodyWarp -> NeckRotation -> HeadRoll -> HeadXYWarp (6x6 dome lattice)
+ *
+ * Includes:
+ *   - Crown-locked `BackHair` (100% locked to HeadXYWarp+HeadRoll+NeckRotation for y <= chin.y,
+ *     smoothly blending over neck-to-shoulder into BodyWarp + 2.5D counter-parallax).
+ *   - Seamless Live2D Neck-to-Head Glue on `BodyTorso` near `neck_pivot`.
  */
 export class Live2DDeformerTree {
   readonly config: DeformerTreeConfig;
@@ -230,13 +269,15 @@ export class Live2DDeformerTree {
   readonly neckRotation: RotationDeformer;
   readonly headRoll: RotationDeformer;
   readonly headXYWarp: WarpDeformer;
+  readonly chinY: number;
 
   private lastNx = 0;
   private lastNy = 0;
   private isNeutralState = true;
 
-  constructor(config: DeformerTreeConfig) {
+  constructor(config: DeformerTreeConfig, landmarks?: Record<string, Vec2>) {
     this.config = config;
+    this.chinY = landmarks?.chin?.y ?? (config.neck_rotation.pivot.y - 27);
     this.bodyRotation = new RotationDeformer('BodyRotation', config.body_rotation.pivot);
     this.bodyWarp = new WarpDeformer(
       'BodyWarp',
@@ -246,12 +287,17 @@ export class Live2DDeformerTree {
     );
     this.neckRotation = new RotationDeformer('NeckRotation', config.neck_rotation.pivot);
     this.headRoll = new RotationDeformer('HeadRoll', config.neck_rotation.pivot);
+    // 6x6 HeadXYWarp lattice for ultra-smooth 3D cylindrical dome curvature
     this.headXYWarp = new WarpDeformer(
       'HeadXYWarp',
       config.head_xy_warp.bounds,
-      Math.max(4, config.head_xy_warp.cols),
-      Math.max(4, config.head_xy_warp.rows),
+      Math.max(6, config.head_xy_warp.cols),
+      Math.max(6, config.head_xy_warp.rows),
     );
+  }
+
+  getChinY(): number {
+    return this.chinY;
   }
 
   /**
@@ -295,7 +341,11 @@ export class Live2DDeformerTree {
     }
 
     // 1. BodyRotation
-    const bodyRotDeg = clamp(bodyAngleZ * 0.45, -this.config.body_rotation.max_angle_deg, this.config.body_rotation.max_angle_deg);
+    const bodyRotDeg = clamp(
+      bodyAngleZ * 0.45,
+      -this.config.body_rotation.max_angle_deg,
+      this.config.body_rotation.max_angle_deg,
+    );
     this.bodyRotation.setAngleDeg(bodyRotDeg);
 
     // 2. BodyWarp (4x4 grid: breathing chest rise + subtle body XYZ sway; bottom anchored)
@@ -328,7 +378,7 @@ export class Live2DDeformerTree {
     this.neckRotation.setAngleDeg(clampedRoll * neckRatio);
     this.headRoll.setAngleDeg(clampedRoll * (1 - neckRatio));
 
-    // 4. HeadXYWarp (4x4 shared warp grid synthesized from 3x3 keyform corners)
+    // 4. HeadXYWarp (6x6 shared warp grid synthesized from 3x3 keyform dome corners)
     this.headXYWarp.reset();
     const hCols = this.headXYWarp.cols;
     const hRows = this.headXYWarp.rows;
@@ -344,13 +394,27 @@ export class Live2DDeformerTree {
     }
   }
 
+  private applyHeadChain(x: number, y: number, headWarpInfluence: number): Vec2 {
+    let p = this.headXYWarp.transformPoint(x, y, headWarpInfluence);
+    p = this.headRoll.transformPoint(p.x, p.y);
+    p = this.neckRotation.transformPoint(p.x, p.y);
+    p = this.bodyWarp.transformPoint(p.x, p.y);
+    p = this.bodyRotation.transformPoint(p.x, p.y);
+    return p;
+  }
+
   /**
    * Transform a canvas-space vertex `(x, y)` through its assigned deformer chain.
    *
    * Parent hierarchy:
    *  - `Root`: identity
    *  - `BodyRotation`: BodyRotation
-   *  - `BodyWarp`: BodyRotation -> BodyWarp (+ back-hair counter-parallax if depthZ < 0)
+   *  - `BodyWarp`:
+   *      * `depthZ < -0.1` (`BackHair`): upper crown (`y <= chinY`) 100% locked to
+   *        `HeadXYWarp -> HeadRoll -> NeckRotation -> BodyWarp -> BodyRotation`, smoothly
+   *        blending over `chinY .. chinY + 180` into `BodyWarp` + opposite 2.5D counter-parallax.
+   *      * `depthZ >= -0.1` (`BodyTorso`): `BodyWarp -> BodyRotation` with seamless 0..45%
+   *        neck-to-head glue around `neck_pivot`.
    *  - `NeckRotation`: BodyRotation -> BodyWarp -> NeckRotation
    *  - `HeadXYWarp`: BodyRotation -> BodyWarp -> NeckRotation -> HeadRoll -> HeadXYWarp
    */
@@ -364,47 +428,73 @@ export class Live2DDeformerTree {
       return { x, y };
     }
 
-    let p: Vec2 = { x, y };
-
     // Apply child-to-parent local head warp first so head rotates cleanly around neck pivot
     if (parent === 'HeadXYWarp') {
       // Depth-weighted influence inside shared HeadXYWarp keeps all facial features cohesive
-      const depthScale = 1.0 + clamp(depthZ - 0.12, -0.35, 0.45) * 0.45;
-      p = this.headXYWarp.transformPoint(p.x, p.y, depthScale);
-      p = this.headRoll.transformPoint(p.x, p.y);
-      p = this.neckRotation.transformPoint(p.x, p.y);
-      p = this.bodyWarp.transformPoint(p.x, p.y);
-      p = this.bodyRotation.transformPoint(p.x, p.y);
-      return p;
+      const depthScale = 1.0 + clamp(depthZ - 0.12, -0.35, 0.45) * 0.42;
+      return this.applyHeadChain(x, y, depthScale);
     }
 
     if (parent === 'NeckRotation') {
-      p = this.neckRotation.transformPoint(p.x, p.y);
+      let p = this.neckRotation.transformPoint(x, y);
       p = this.bodyWarp.transformPoint(p.x, p.y);
       p = this.bodyRotation.transformPoint(p.x, p.y);
       return p;
     }
 
     if (parent === 'BodyWarp') {
-      // BackHair counter-parallax inside BodyWarp creates crisp 2.5D head depth without neck gaps
+      // Case A: BackHair (depthZ < -0.1) — Crown-locked above chin, smooth shoulder blend below
       if (depthZ < -0.1) {
+        const shoulderBlend = smoothstep(this.chinY, this.chinY + 180, y);
+
+        // 100% locked to HeadUnified (depthScale = 1.0) above chin so crown NEVER splits!
+        if (shoulderBlend <= 1e-5) {
+          return this.applyHeadChain(x, y, 1.0);
+        }
+
+        // Lower hanging hair behind shoulders: BodyWarp + opposite 2.5D counter-parallax
         const yawPx = this.config.head_xy_warp.yaw_shift_px;
         const pitchPx = this.config.head_xy_warp.pitch_shift_px;
-        // Anchor top crown softly to head so back hair never splits at top-of-head
-        const headBottom = this.config.head_xy_warp.bounds.y + this.config.head_xy_warp.bounds.height;
-        const crownLock = clamp((y - this.config.head_xy_warp.bounds.y) / Math.max(1, headBottom - this.config.head_xy_warp.bounds.y), 0, 1);
-        const counterWeight = Math.max(0, crownLock - 0.18) / 0.82;
-        p = {
-          x: p.x + this.lastNx * yawPx * depthZ * 0.65 * counterWeight,
-          y: p.y - this.lastNy * pitchPx * depthZ * 0.55 * counterWeight,
+        const bx = x + this.lastNx * yawPx * depthZ * 0.72;
+        const by = y - this.lastNy * pitchPx * depthZ * 0.55;
+        let pBody = this.bodyWarp.transformPoint(bx, by);
+        pBody = this.bodyRotation.transformPoint(pBody.x, pBody.y);
+
+        if (shoulderBlend >= 1 - 1e-5) {
+          return pBody;
+        }
+
+        const pHead = this.applyHeadChain(x, y, 1.0);
+        return {
+          x: lerp(pHead.x, pBody.x, shoulderBlend),
+          y: lerp(pHead.y, pBody.y, shoulderBlend),
         };
       }
-      p = this.bodyWarp.transformPoint(p.x, p.y);
-      p = this.bodyRotation.transformPoint(p.x, p.y);
-      return p;
+
+      // Case B: BodyTorso (depthZ >= -0.1) — Seamless Live2D Neck-to-Head Glue
+      let pBody = this.bodyWarp.transformPoint(x, y);
+      pBody = this.bodyRotation.transformPoint(pBody.x, pBody.y);
+
+      const neckPivot = this.config.neck_rotation.pivot;
+      const vertW = 1 - smoothstep(neckPivot.y - 10, neckPivot.y + 115, y);
+      if (vertW > 1e-4) {
+        const horizW = 1 - smoothstep(65, 175, Math.abs(x - neckPivot.x));
+        const neckGlue = vertW * horizW * 0.45;
+        if (neckGlue > 1e-4) {
+          let pNeck = this.headXYWarp.transformPoint(x, y, 0.60);
+          pNeck = this.neckRotation.transformPoint(pNeck.x, pNeck.y);
+          pNeck = this.bodyWarp.transformPoint(pNeck.x, pNeck.y);
+          pNeck = this.bodyRotation.transformPoint(pNeck.x, pNeck.y);
+          return {
+            x: lerp(pBody.x, pNeck.x, neckGlue),
+            y: lerp(pBody.y, pNeck.y, neckGlue),
+          };
+        }
+      }
+      return pBody;
     }
 
     // BodyRotation
-    return this.bodyRotation.transformPoint(p.x, p.y);
+    return this.bodyRotation.transformPoint(x, y);
   }
 }

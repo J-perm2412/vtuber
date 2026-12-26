@@ -222,9 +222,9 @@
       "texture": "layers/BackHair.png",
       "bbox": {
         "x": 150,
-        "y": 142,
+        "y": 172,
         "width": 1206,
-        "height": 2017
+        "height": 1987
       },
       "mesh_grid": {
         "cols": 10,
@@ -259,9 +259,9 @@
       "texture": "layers/BodyTorso.png",
       "bbox": {
         "x": 168,
-        "y": 529,
+        "y": 524,
         "width": 1032,
-        "height": 1631
+        "height": 1636
       },
       "mesh_grid": {
         "cols": 8,
@@ -297,8 +297,8 @@
       "bbox": {
         "x": 319,
         "y": 0,
-        "width": 746,
-        "height": 605
+        "width": 758,
+        "height": 631
       },
       "mesh_grid": {
         "cols": 12,

@@ -44,7 +44,19 @@
     },
     "chin": {
       "x": 699,
-      "y": 591
+      "y": 621
+    },
+    "crown_split_y": {
+      "x": 699,
+      "y": 180
+    },
+    "neck_top_y": {
+      "x": 699,
+      "y": 525
+    },
+    "jaw_y": {
+      "x": 699,
+      "y": 468
     }
   },
   "deformer_tree": {
@@ -141,9 +153,9 @@
       "file": "layers/BackHair.png",
       "bbox": {
         "x": 150,
-        "y": 142,
+        "y": 172,
         "width": 1206,
-        "height": 2017
+        "height": 1987
       },
       "pivot": {
         "x": 699,
@@ -169,9 +181,9 @@
       "file": "layers/BodyTorso.png",
       "bbox": {
         "x": 168,
-        "y": 529,
+        "y": 524,
         "width": 1032,
-        "height": 1631
+        "height": 1636
       },
       "pivot": {
         "x": 699,
@@ -198,8 +210,8 @@
       "bbox": {
         "x": 319,
         "y": 0,
-        "width": 746,
-        "height": 605
+        "width": 758,
+        "height": 631
       },
       "pivot": {
         "x": 699,
