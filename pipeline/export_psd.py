@@ -35,10 +35,10 @@ GROUP_STACK_ORDER: List[str] = [
 
 
 def _resolve_psd_group(layer: Dict[str, Any]) -> str:
-    """Map a rig layer definition to its bottom-to-top PSD group folder."""
+    """Map a rig layer/part definition to its bottom-to-top PSD group folder."""
     layer_id = str(layer["id"])
     raw_group = str(layer.get("group", "Body"))
-    if layer_id == "bg_hair_back" or (raw_group == "Hair" and int(layer.get("z_index", 0)) < 30):
+    if layer_id in ("bg_hair_back", "BackHair") or (raw_group == "Hair" and int(layer.get("z_index", 0)) < 30):
         return "Hair_Back"
     if raw_group in GROUP_STACK_ORDER:
         return raw_group
@@ -62,8 +62,9 @@ def export_psd(
     canvas = rig_data["canvas_size"]
     canvas_w = int(canvas["width"])
     canvas_h = int(canvas["height"])
+    raw_items = rig_data.get("parts") if "parts" in rig_data else rig_data.get("layers", [])
     layers: List[Dict[str, Any]] = sorted(
-        rig_data["layers"], key=lambda item: int(item.get("z_index", 0))
+        raw_items, key=lambda item: int(item.get("z_index", 0))
     )
 
     # Group layers while preserving z_index ascending (bottom-to-top) inside each group

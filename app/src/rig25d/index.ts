@@ -1,5 +1,5 @@
 export * from './types';
-export * from './parallaxSolver';
-export * from './hairPhysics';
-export * from './meshDeformer';
+export * from './parameters';
+export * from './deformerTree';
+export * from './physicsEngine';
 export { Rig25DStage } from './Rig25DStage';

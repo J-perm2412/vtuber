@@ -498,3 +498,27 @@ export function isValidRigDataJson(raw: unknown): boolean {
       isPlainRecord(layer.bbox),
   );
 }
+
+/**
+ * Runtime schema guard for v2 Live2D-style `bindings.json` manifests.
+ */
+export function isValidBindingsJson(raw: unknown): boolean {
+  if (!isPlainRecord(raw)) return false;
+  if (!isPlainRecord(raw.canvas_size)) return false;
+  if (
+    typeof raw.canvas_size.width !== 'number' ||
+    typeof raw.canvas_size.height !== 'number'
+  ) {
+    return false;
+  }
+  if (!isPlainRecord(raw.deformer_tree)) return false;
+  if (!Array.isArray(raw.parts) || raw.parts.length === 0) return false;
+  return raw.parts.every(
+    (part) =>
+      isPlainRecord(part) &&
+      typeof part.id === 'string' &&
+      typeof part.file === 'string' &&
+      isPlainRecord(part.bbox),
+  );
+}
+

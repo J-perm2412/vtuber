@@ -1,15 +1,15 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
-  isValidRigDataJson,
+  isValidBindingsJson,
   parseLive2DModel3FileSet,
   type Live2DModelDescriptor,
 } from './adapters/live2dAdapter';
 import { Rig25DStage } from './rig25d/Rig25DStage';
 import {
   QA_POSE_PRESETS,
+  type BindingsData,
   type Rig25DDebugInfo,
   type Rig25DPose,
-  type RigData,
 } from './rig25d/types';
 import { AudioLipSyncDriver } from './tracking/audioLipSync';
 import { DemoTrackingDriver } from './tracking/demoDriver';
@@ -65,8 +65,8 @@ declare global {
   }
 }
 
-const DEFAULT_RIG_URL = '/character/rig_data.json';
-const BUILTIN_RIG_LABEL = 'Nocturne 2.5D Artwork Rig';
+const DEFAULT_RIG_URL = '/character/bindings.json';
+const BUILTIN_RIG_LABEL = 'Kazusa 2.5D Live2D Rig';
 
 const HOTKEY_TO_EXPRESSION: Record<string, ExpressionPreset> = {
   '1': 'calm',
@@ -673,13 +673,22 @@ export function App() {
         return;
       }
 
+      const psdFile = files.find((f) => f.name.toLowerCase().endsWith('.psd'));
+      if (psdFile) {
+        setStatusMessage({
+          level: 'info',
+          text: `Detected PSD "${psdFile.name}". Place it at assets/ref/character_layers.psd and run "python3 -m pipeline.run_all --mode psd" to slice & hot-reload bindings.json, or drop bindings.json + layer PNGs directly here.`,
+        });
+        return;
+      }
+
       const rigJsonFile = files.find((f) =>
         f.name.toLowerCase().endsWith('.json'),
       );
       if (!rigJsonFile) {
         setStatusMessage({
           level: 'warning',
-          text: 'Please drop a Live2D .model3.json file (or model folder) or a custom rig_data.json manifest.',
+          text: 'Please drop a Live2D .model3.json, a bindings.json (+ layer PNGs), or a layered .psd file.',
         });
         return;
       }
@@ -687,25 +696,25 @@ export function App() {
       try {
         const text = await rigJsonFile.text();
         const parsed = JSON.parse(text) as unknown;
-        if (!isValidRigDataJson(parsed)) {
+        if (!isValidBindingsJson(parsed)) {
           setStatusMessage({
             level: 'error',
-            text: `Invalid rig manifest "${rigJsonFile.name}". Expected Live2D .model3.json or 2.5D rig_data.json with canvas_size and layers.`,
+            text: `Invalid bindings manifest "${rigJsonFile.name}". Expected Live2D .model3.json or v2 bindings.json with canvas_size, deformer_tree, and parts.`,
           });
           return;
         }
 
-        const rigData = parsed as RigData;
+        const bindingsData = parsed as BindingsData;
         const stage = stageRef.current;
         if (!stage) return;
 
-        // If companion layer PNGs were dropped alongside rig_data.json, bind them via object URLs
+        // If companion layer PNGs were dropped alongside bindings.json, bind them via PixiJS textures
         const pngFiles = files.filter((f) =>
           f.name.toLowerCase().endsWith('.png'),
         );
         revokeCustomBlobUrls();
 
-        let effectiveRigData: RigData = rigData;
+        let effectiveBindings: BindingsData = bindingsData;
         if (pngFiles.length > 0) {
           const byBaseName = new Map<string, string>();
           for (const png of pngFiles) {
@@ -713,17 +722,17 @@ export function App() {
             customBlobUrlsRef.current.push(blobUrl);
             byBaseName.set(png.name.toLowerCase(), blobUrl);
           }
-          effectiveRigData = {
-            ...rigData,
-            layers: rigData.layers.map((layer) => {
-              const base = layer.file.split('/').pop()?.toLowerCase() ?? '';
+          effectiveBindings = {
+            ...bindingsData,
+            parts: bindingsData.parts.map((part) => {
+              const base = part.file.split('/').pop()?.toLowerCase() ?? '';
               const matched = byBaseName.get(base);
-              return matched ? { ...layer, file: matched } : layer;
+              return matched ? { ...part, file: matched } : part;
             }),
           };
         }
 
-        await stage.loadRig(effectiveRigData, '/character/');
+        await stage.loadBindings(effectiveBindings, undefined, '/character');
         setLive2dDescriptor(null);
         const info = stage.getDebugInfo();
         setTelemetry((prev) => ({
@@ -737,20 +746,20 @@ export function App() {
         }));
         setStatusMessage({
           level: 'info',
-          text: `Loaded custom 2.5D rig "${rigJsonFile.name}" (${info.layerCount} layers).`,
+          text: `Loaded custom 2.5D bindings "${rigJsonFile.name}" (${info.layerCount} parts).`,
         });
       } catch (err) {
         const reason = err instanceof Error ? err.message : String(err);
         setStatusMessage({
           level: 'error',
-          text: `Failed to load rig manifest (${reason}).`,
+          text: `Failed to load bindings manifest (${reason}).`,
         });
       }
     },
     [revokeCustomBlobUrls],
   );
 
-  // Window-wide Drag & Drop for Live2D .model3.json / custom rig_data.json
+  // Window-wide Drag & Drop for Live2D .model3.json / bindings.json / .psd
   useEffect(() => {
     const handleDragEnter = (e: DragEvent) => {
       e.preventDefault();
@@ -797,7 +806,7 @@ export function App() {
     const stage = stageRef.current;
     if (stage) {
       try {
-        await stage.loadRig(DEFAULT_RIG_URL);
+        await stage.loadBindings(DEFAULT_RIG_URL);
         const info = stage.getDebugInfo();
         setTelemetry((prev) => ({
           ...prev,

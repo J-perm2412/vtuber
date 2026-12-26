@@ -1,127 +1,98 @@
 #!/usr/bin/env python3
-"""
-Single-Command 2.5D VTuber Automated Asset Pipeline Runner.
-
-Executes end-to-end:
-  1. Upscale `assets/ref/sprite_shirt_front.png` (>=2048px height) & zero-halo alpha matte
-  2. Slice & seamlessly inpaint all 28 Live2D/Inochi2D layers from `layer_manifest.json`
-  3. Generate `assets/layers/rig_data.json` & sync runtime assets to `app/public/character/`
-  4. Export & verify grouped PSD at `assets/exports/character_live2d_ready.psd`
-  5. Export Inochi2D template at `assets/exports/inochi_template.json`
+"""Unified multi-source lossless 2.5D VTuber asset pipeline runner.
 
 Usage:
-  .venv/bin/python -m pipeline.run_all
-  # or
-  .venv/bin/python pipeline/run_all.py
+    python3 -m pipeline.run_all --mode <auto|psd|expressions|minimal_cut>
 """
 
 from __future__ import annotations
 
 import argparse
 import json
+import logging
 import sys
-import time
 from pathlib import Path
 from typing import Any, Dict
 
-# Ensure repo root is importable when invoked as `python3 pipeline/run_all.py`
-REPO_ROOT = Path(__file__).resolve().parent.parent
-if str(REPO_ROOT) not in sys.path:
-    sys.path.insert(0, str(REPO_ROOT))
-
 from pipeline.export_inochi_template import export_inochi_template
 from pipeline.export_psd import export_psd
-from pipeline.slice_and_inpaint import slice_and_inpaint_all
-from pipeline.upscale_and_matte import upscale_and_matte
+from pipeline.slice_and_inpaint import (
+    LAYERS_DIR,
+    PUBLIC_CHAR_DIR,
+    REF_DIR,
+    REPO_ROOT,
+    detect_best_mode,
+    run_mode_expressions,
+    run_mode_minimal_cut,
+    run_mode_psd,
+)
+
+EXPORTS_DIR = REPO_ROOT / "assets" / "exports"
+PSD_OUTPUT = EXPORTS_DIR / "character_live2d_ready.psd"
+INOCHI_OUTPUT = EXPORTS_DIR / "inochi_template.json"
 
 
 def run_pipeline(
-    manifest_path: Path | str = "assets/layers/layer_manifest.json",
-    layers_dir: Path | str = "assets/layers",
-    public_dir: Path | str = "app/public/character",
-    psd_output: Path | str = "assets/exports/character_live2d_ready.psd",
-    inochi_output: Path | str = "assets/exports/inochi_template.json",
+    mode: str = "auto",
+    ref_dir: Path = REF_DIR,
+    layers_dir: Path = LAYERS_DIR,
+    public_dir: Path = PUBLIC_CHAR_DIR,
+    psd_output: Path = PSD_OUTPUT,
+    inochi_output: Path = INOCHI_OUTPUT,
+    min_height: int = 2048,
 ) -> Dict[str, Any]:
-    t0 = time.perf_counter()
-    manifest_p = Path(manifest_path)
-    layers_p = Path(layers_dir)
-    public_p = Path(public_dir)
+    resolved_mode = detect_best_mode(ref_dir) if mode == "auto" else mode
+    logging.info("Running 2.5D lossless pipeline in mode='%s' (requested='%s')", resolved_mode, mode)
 
-    with manifest_p.open("r", encoding="utf-8") as f:
-        manifest = json.load(f)
+    if resolved_mode == "psd":
+        bindings = run_mode_psd(ref_dir / "character_layers.psd", out_dir=layers_dir, public_dir=public_dir)
+    elif resolved_mode == "expressions":
+        bindings = run_mode_expressions(
+            ref_dir / "expressions", out_dir=layers_dir, public_dir=public_dir, min_height=min_height
+        )
+    elif resolved_mode == "minimal_cut":
+        bindings = run_mode_minimal_cut(
+            ref_dir / "sprite_shirt_front.png", out_dir=layers_dir, public_dir=public_dir, min_height=min_height
+        )
+    else:
+        raise ValueError(f"Unsupported pipeline mode: {resolved_mode}")
 
-    canvas_w = int(manifest["canvas_size"]["width"])
-    canvas_h = int(manifest["canvas_size"]["height"])
-    source_image = str(manifest["source_image"])
+    bindings_path = layers_dir / "bindings.json"
+    psd_summary = export_psd(bindings_path, layers_dir, psd_output, verify=True)
+    inochi_summary = export_inochi_template(bindings_path, inochi_output)
 
-    if canvas_h < 2048:
-        raise ValueError(f"Canvas height must be >= 2048px per AGENTS.md (got {canvas_h})")
-
-    print(f"[1/4] Upscaling & matting {source_image} -> {canvas_w}x{canvas_h} RGBA...")
-    master_rgba = upscale_and_matte(source_image, canvas_w, canvas_h)
-
-    print(f"[2/4] Slicing & seamlessly inpainting {len(manifest['layers'])} layers...")
-    slice_summary = slice_and_inpaint_all(
-        manifest_path=manifest_p,
-        layers_out_dir=layers_p,
-        public_char_dir=public_p,
-        master_rgba=master_rgba,
-    )
-
-    rig_data_p = layers_p / "rig_data.json"
-
-    print(f"[3/4] Exporting & verifying grouped Live2D PSD -> {psd_output}...")
-    psd_summary = export_psd(
-        rig_data_path=rig_data_p,
-        layers_dir=layers_p,
-        output_path=psd_output,
-        verify=True,
-    )
-
-    print(f"[4/4] Exporting Inochi2D rig template -> {inochi_output}...")
-    inochi_template = export_inochi_template(
-        rig_data_path=rig_data_p,
-        output_path=inochi_output,
-    )
-
-    elapsed = time.perf_counter() - t0
-    summary = {
-        "elapsed_seconds": round(elapsed, 2),
-        "canvas_size": {"width": canvas_w, "height": canvas_h},
-        "slice": slice_summary,
-        "psd": psd_summary,
-        "inochi": {
-            "output_path": str(inochi_output),
-            "layer_count": inochi_template["meta"]["layer_count"],
-            "parameters": len(inochi_template["parameters"]),
-            "physics_chains": len(inochi_template["physics"]["chains"]),
-        },
+    return {
+        "mode": resolved_mode,
+        "canvas_size": bindings["canvas_size"],
+        "upscale_method": bindings["upscale_method"],
+        "part_count": len(bindings["parts"]),
+        "parts": [p["id"] for p in bindings["parts"]],
+        "psd_verified": psd_summary.get("verified", True),
+        "psd_path": str(psd_output),
+        "inochi_nodes": len(inochi_summary["nodes"]),
     }
-    print(
-        f"[run_all] SUCCESS in {elapsed:.2f}s — {slice_summary['layer_count']} layers "
-        f"({canvas_w}x{canvas_h}), PSD verified ({psd_summary['file_size_bytes'] / (1024 * 1024):.2f} MB), "
-        f"synced {slice_summary['synced_count']} PNGs + rig_data.json to {public_p}"
+
+
+def main(argv: list[str] | None = None) -> int:
+    logging.basicConfig(level=logging.INFO, format="[%(levelname)s] %(name)s: %(message)s")
+    parser = argparse.ArgumentParser(description="Run lossless 2.5D VTuber asset pipeline.")
+    parser.add_argument(
+        "--mode",
+        choices=("auto", "psd", "expressions", "minimal_cut"),
+        default="auto",
+        help="Ingestion mode (default: auto detects character_layers.psd -> expressions/neutral.png -> minimal_cut).",
     )
-    return summary
-
-
-def main() -> None:
-    parser = argparse.ArgumentParser(description="Run full 2.5D VTuber slicing, inpainting & export pipeline.")
-    parser.add_argument("--manifest", default="assets/layers/layer_manifest.json")
-    parser.add_argument("--layers-dir", default="assets/layers")
-    parser.add_argument("--public-dir", default="app/public/character")
-    parser.add_argument("--psd-output", default="assets/exports/character_live2d_ready.psd")
-    parser.add_argument("--inochi-output", default="assets/exports/inochi_template.json")
-    args = parser.parse_args()
-
-    run_pipeline(
-        manifest_path=args.manifest,
-        layers_dir=args.layers_dir,
-        public_dir=args.public_dir,
-        psd_output=args.psd_output,
-        inochi_output=args.inochi_output,
+    parser.add_argument(
+        "--min-height",
+        type=int,
+        default=2048,
+        help="Minimum canvas height in pixels (default: 2048).",
     )
+    args = parser.parse_args(argv)
+    summary = run_pipeline(mode=args.mode, min_height=args.min_height)
+    print(json.dumps(summary, indent=2))
+    return 0
 
 
 if __name__ == "__main__":
-    main()
+    sys.exit(main())

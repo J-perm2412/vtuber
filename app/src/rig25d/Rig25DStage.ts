@@ -1,3 +1,16 @@
+/**
+ * PixiJS v8 2.5D Live2D-Grade WebGL Stage Engine.
+ *
+ * Driven by `bindings.json`, `Live2DParameterBus`, `Live2DDeformerTree`
+ * (`RotationDeformer` + 4x4 `WarpDeformer` + 3x3 Keyform Corner Synthesis),
+ * and `Live2DPhysicsEngine` (multi-point damped harmonic pendulum).
+ *
+ * Zero-Destruction Neutral Guarantee:
+ *   At default neutral parameters (angles = 0, EyeOpen = 1, MouthOpen = 0, EyeBall = 0),
+ *   vertex displacement is identically 0.0 and all expression/blink/gaze overlays have
+ *   alpha = 0.0, rendering 100% pure source artwork pixels.
+ */
+
 import {
   AlphaMask,
   Application,
@@ -11,43 +24,40 @@ import {
   Texture,
   type Ticker,
 } from 'pixi.js';
-import { HairPhysicsSystem, type HairHeadVelocity } from './hairPhysics';
+import { Live2DDeformerTree } from './deformerTree';
+import { Live2DParameterBus } from './parameters';
+import { Live2DPhysicsEngine } from './physicsEngine';
 import {
-  buildSharedDeformAnchors,
-  computeEyeOpenFactor,
-  createGridMeshBuffers,
-  deformLayerMesh,
-  type LayerMeshBuffers,
-  type SharedDeformAnchors,
-} from './meshDeformer';
-import {
-  buildParallaxContext,
-  solveLayerTransform,
-  type ParallaxRigContext,
-} from './parallaxSolver';
-import {
-  clamp,
-  clampRig25DPose,
   createDefaultRig25DPose,
   createDefaultVisualOptions,
-  lerp,
-  type Point2D,
+  type BindingsData,
+  type PartBinding,
   type Rig25DDebugInfo,
   type Rig25DPose,
   type Rig25DVisualOptions,
-  type RigData,
-  type RigLayerDef,
   type SetPoseOptions,
 } from './types';
 
-interface RuntimeLayer {
-  def: RigLayerDef;
-  buffers: LayerMeshBuffers;
+interface GridBuffers {
+  cols: number;
+  rows: number;
+  basePositions: Float32Array;
+  positions: Float32Array;
+  uvs: Float32Array;
+  indices: Uint32Array;
+}
+
+interface RuntimePart {
+  def: PartBinding;
+  buffers: GridBuffers;
   geometry: MeshGeometry;
   mesh: Mesh<MeshGeometry>;
   texture: Texture;
+  shadowMesh?: Mesh<MeshGeometry>;
+  shadowGeometry?: MeshGeometry;
+  shadowPositions?: Float32Array;
   maskEntry?: {
-    sourceLayerId: string;
+    sourcePartId: string;
     positions: Float32Array;
     geometry: MeshGeometry;
     mesh: Mesh<MeshGeometry>;
@@ -60,168 +70,126 @@ interface AmbientMote {
   normX: number;
   normY: number;
   speedY: number;
+  driftPhase: number;
   driftAmp: number;
-  driftFreq: number;
-  phase: number;
   baseAlpha: number;
   baseScale: number;
 }
 
-const DEG_TO_RAD = Math.PI / 180;
-const MOTE_COUNT = 24;
-
-function isEyeWhiteId(id: string): boolean {
-  return id === 'eye_white_l' || id === 'eye_white_r';
+function clamp(v: number, min: number, max: number): number {
+  return Math.max(min, Math.min(max, v));
 }
 
-function isIrisId(id: string): boolean {
-  return id === 'iris_l' || id === 'iris_r';
+function lerp(a: number, b: number, t: number): number {
+  return a + (b - a) * t;
 }
 
-function isViewerLeftLayer(layer: RigLayerDef, canvasWidth: number): boolean {
-  return layer.bbox.x + layer.bbox.width * 0.5 < canvasWidth * 0.5;
+function createGridBuffers(bbox: { x: number; y: number; width: number; height: number }, cols: number, rows: number): GridBuffers {
+  const c = Math.max(2, cols);
+  const r = Math.max(2, rows);
+  const vCount = (c + 1) * (r + 1);
+  const basePositions = new Float32Array(vCount * 2);
+  const positions = new Float32Array(vCount * 2);
+  const uvs = new Float32Array(vCount * 2);
+
+  let ptr = 0;
+  for (let iy = 0; iy <= r; iy++) {
+    const v = iy / r;
+    const py = bbox.y + v * bbox.height;
+    for (let ix = 0; ix <= c; ix++) {
+      const u = ix / c;
+      const px = bbox.x + u * bbox.width;
+      basePositions[ptr] = px;
+      basePositions[ptr + 1] = py;
+      positions[ptr] = px;
+      positions[ptr + 1] = py;
+      uvs[ptr] = u;
+      uvs[ptr + 1] = v;
+      ptr += 2;
+    }
+  }
+
+  const indices = new Uint32Array(c * r * 6);
+  let iPtr = 0;
+  const stride = c + 1;
+  for (let iy = 0; iy < r; iy++) {
+    for (let ix = 0; ix < c; ix++) {
+      const a = iy * stride + ix;
+      const b = a + 1;
+      const d = a + stride;
+      const e = d + 1;
+      indices[iPtr++] = a;
+      indices[iPtr++] = b;
+      indices[iPtr++] = d;
+      indices[iPtr++] = b;
+      indices[iPtr++] = e;
+      indices[iPtr++] = d;
+    }
+  }
+
+  return { cols: c, rows: r, basePositions, positions, uvs, indices };
 }
 
-/**
- * Create a tiny soft radial-glow texture on an offscreen canvas for ambient background VFX
- * (midnight piano rim aura & floating light motes — strictly environment VFX, never character parts).
- */
-function createRadialGlowTexture(size: number, innerColor: string, midColor: string): Texture {
+function createSoftMoteTexture(): Texture {
   const canvas = document.createElement('canvas');
-  canvas.width = size;
-  canvas.height = size;
+  canvas.width = 32;
+  canvas.height = 32;
   const ctx = canvas.getContext('2d');
   if (ctx) {
-    const half = size * 0.5;
-    const grad = ctx.createRadialGradient(half, half, 0, half, half, half);
-    grad.addColorStop(0.0, innerColor);
-    grad.addColorStop(0.38, midColor);
-    grad.addColorStop(1.0, 'rgba(122, 140, 255, 0)');
+    const grad = ctx.createRadialGradient(16, 16, 1, 16, 16, 15);
+    grad.addColorStop(0, 'rgba(198, 224, 255, 0.95)');
+    grad.addColorStop(0.45, 'rgba(122, 140, 255, 0.45)');
+    grad.addColorStop(1, 'rgba(122, 140, 255, 0)');
     ctx.fillStyle = grad;
-    ctx.fillRect(0, 0, size, size);
+    ctx.fillRect(0, 0, 32, 32);
   }
-  const tex = Texture.from(canvas);
-  tex.source.style.scaleMode = 'linear';
-  return tex;
+  return Texture.from(canvas);
 }
 
-function resolveAssetUrl(file: string, baseDirUrl: string): string {
-  if (/^(https?:|blob:|data:|\/)/i.test(file)) {
-    return file;
-  }
-  const normalizedBase = baseDirUrl.endsWith('/') ? baseDirUrl : `${baseDirUrl}/`;
-  if (typeof window !== 'undefined' && window.location?.href) {
-    return new URL(file, new URL(normalizedBase, window.location.href)).href;
-  }
-  return `${normalizedBase}${file}`;
-}
-
-async function loadLayerTexture(url: string): Promise<{ texture: Texture; owned: boolean }> {
-  try {
-    const loaded = await Assets.load<Texture>({
-      src: url,
-      data: {
-        scaleMode: 'linear',
-        autoGenerateMipmaps: true,
-      },
-    });
-    loaded.source.style.scaleMode = 'linear';
-    loaded.source.style.addressMode = 'clamp-to-edge';
-    return { texture: loaded, owned: false };
-  } catch {
-    // Fallback for blob/custom URLs not registered with PixiJS Assets parser
-    const img = new Image();
-    img.crossOrigin = 'anonymous';
-    await new Promise<void>((resolve, reject) => {
-      img.onload = () => resolve();
-      img.onerror = () => reject(new Error(`Failed to load layer texture: ${url}`));
-      img.src = url;
-    });
-    const tex = Texture.from(img);
-    tex.source.style.scaleMode = 'linear';
-    tex.source.style.addressMode = 'clamp-to-edge';
-    return { texture: tex, owned: true };
-  }
-}
-
-/**
- * PixiJS v8 WebGL 2.5D Avatar Stage Engine.
- *
- * Renders ONLY real sliced/inpainted artwork PNGs from rig_data.json onto deformable
- * triangulated PixiJS Mesh geometries with real AlphaMask eye clipping, XYZ parallax,
- * spring-pendulum hair physics, and clean OBS background/VFX modes.
- */
 export class Rig25DStage {
   private app: Application | null = null;
-
-  private backgroundLayer: Container | null = null;
+  private bgLayer: Container | null = null;
   private bgGraphics: Graphics | null = null;
-  private rimGlowSprite: Sprite | null = null;
-  private particleLayer: Container | null = null;
-  private characterRoot: Container | null = null;
+  private rimAura: Graphics | null = null;
+  private moteLayer: Container | null = null;
+  private avatarContainer: Container | null = null;
 
-  private glowAuraTexture: Texture | null = null;
-  private moteTexture: Texture | null = null;
+  private bindings: BindingsData | null = null;
+  private bus = new Live2DParameterBus();
+  private deformerTree: Live2DDeformerTree | null = null;
+  private physicsEngine: Live2DPhysicsEngine | null = null;
+  private runtimeParts: RuntimePart[] = [];
+  private partMap = new Map<string, RuntimePart>();
   private motes: AmbientMote[] = [];
-
-  private rigData: RigData | null = null;
-  private runtimeLayers: RuntimeLayer[] = [];
-  private runtimeLayerById = new Map<string, RuntimeLayer>();
+  private moteTexture: Texture | null = null;
   private ownedTextures: Texture[] = [];
-  private parallaxCtx: ParallaxRigContext | null = null;
-  private deformAnchors: SharedDeformAnchors | null = null;
-  private hairPhysics: HairPhysicsSystem | null = null;
-  private anchorScratch = new Map<string, Point2D>();
 
-  private currentPose: Rig25DPose = createDefaultRig25DPose();
   private targetPose: Rig25DPose = createDefaultRig25DPose();
-  private prevHeadState = { yaw: 0, pitch: 0, roll: 0 };
-  private visualOptions: Rig25DVisualOptions = createDefaultVisualOptions();
-
-  private viewportWidth = 1280;
-  private viewportHeight = 720;
-  private breathPhase = 0;
+  private currentPose: Rig25DPose = createDefaultRig25DPose();
+  private visualOptions: Rig25DVisualOptions = createDefaultVisualOptions('piano');
   private ready = false;
   private destroyed = false;
-  private tickerBound = false;
-  private deterministicHold = false;
+  private elapsedSec = 0;
+  private width = 1280;
+  private height = 720;
 
-  private readonly onTick = (ticker: Ticker): void => {
-    if (this.destroyed || !this.app) return;
-    const dt = Math.min(Math.max(ticker.deltaMS / 1000, 0), 0.1);
-    this.stepFrame(dt);
-  };
-
-  async init(
-    container: HTMLElement,
-    rigUrl = '/character/rig_data.json',
-  ): Promise<void> {
-    if (this.destroyed) {
-      throw new Error('Cannot initialize a destroyed Rig25DStage instance.');
-    }
-
-    const rect = container.getBoundingClientRect();
-    this.viewportWidth = Math.max(1, Math.round(rect.width || container.clientWidth || 1280));
-    this.viewportHeight = Math.max(1, Math.round(rect.height || container.clientHeight || 720));
+  async init(container: HTMLElement, bindingsUrl = '/character/bindings.json'): Promise<void> {
+    this.width = Math.max(1, container.clientWidth || window.innerWidth || 1280);
+    this.height = Math.max(1, container.clientHeight || window.innerHeight || 720);
 
     const app = new Application();
-    const resolution =
-      typeof window !== 'undefined' ? Math.min(window.devicePixelRatio || 1, 2) : 1;
-
     await app.init({
-      width: this.viewportWidth,
-      height: this.viewportHeight,
+      width: this.width,
+      height: this.height,
       backgroundAlpha: 0,
-      backgroundColor: 0x000000,
       antialias: true,
-      resolution,
       autoDensity: true,
+      resolution: Math.max(window.devicePixelRatio || 1, 2),
       preserveDrawingBuffer: true,
-      preference: 'webgl',
     });
 
     if (this.destroyed) {
-      app.destroy({ removeView: true }, { children: true });
+      app.destroy(true, { children: true });
       return;
     }
 
@@ -233,252 +201,184 @@ export class Rig25DStage {
     container.innerHTML = '';
     container.appendChild(canvas);
 
-    // Stage hierarchy: background -> ambient rim & particles -> deformable 2.5D character meshes
-    app.stage.sortableChildren = true;
+    this.bgLayer = new Container();
+    this.bgGraphics = new Graphics();
+    this.rimAura = new Graphics();
+    this.moteLayer = new Container();
+    this.avatarContainer = new Container();
 
-    this.backgroundLayer = new Container({ label: 'background-layer', zIndex: 0 });
-    this.bgGraphics = new Graphics({ label: 'background-backdrop' });
-    this.backgroundLayer.addChild(this.bgGraphics);
+    this.bgLayer.addChild(this.bgGraphics);
+    this.bgLayer.addChild(this.rimAura);
+    app.stage.addChild(this.bgLayer);
+    app.stage.addChild(this.moteLayer);
+    app.stage.addChild(this.avatarContainer);
 
-    this.glowAuraTexture = createRadialGlowTexture(
-      192,
-      'rgba(122, 140, 255, 0.55)',
-      'rgba(79, 208, 232, 0.18)',
-    );
-    this.rimGlowSprite = new Sprite({ texture: this.glowAuraTexture, label: 'piano-rim-aura' });
-    this.rimGlowSprite.anchor.set(0.5, 0.5);
-    this.backgroundLayer.addChild(this.rimGlowSprite);
+    this.initMotes();
+    this.redrawBackdrop();
 
-    this.particleLayer = new Container({ label: 'piano-particles', zIndex: 1 });
-    this.initAmbientMotes();
+    await this.loadBindings(bindingsUrl);
 
-    this.characterRoot = new Container({ label: 'character-25d-root', zIndex: 10 });
-    this.characterRoot.sortableChildren = true;
-
-    app.stage.addChild(this.backgroundLayer);
-    app.stage.addChild(this.particleLayer);
-    app.stage.addChild(this.characterRoot);
-
-    this.rebuildBackground();
-
-    if (rigUrl) {
-      await this.loadRig(rigUrl);
-    }
-
-    if (this.destroyed) return;
-
-    if (!this.tickerBound) {
-      app.ticker.add(this.onTick);
-      this.tickerBound = true;
-    }
-
-    this.applyCameraTransform();
-    this.updateCharacterMeshes();
-    app.renderer.render(app.stage);
+    app.ticker.add(this.onTick);
   }
 
-  /**
-   * Load (or hot-swap) a RigData manifest and all artwork PNG layer textures.
-   */
-  async loadRig(rigUrlOrData: string | RigData, assetBaseUrl?: string): Promise<void> {
-    if (this.destroyed) return;
+  async loadBindings(
+    bindingsUrlOrData: string | BindingsData,
+    customTextures?: Map<string, Texture>,
+    assetBaseUrl = '/character',
+  ): Promise<void> {
+    if (!this.app || !this.avatarContainer) return;
 
-    let data: RigData;
-    let baseDir: string;
-
-    if (typeof rigUrlOrData === 'string') {
-      const response = await fetch(rigUrlOrData);
-      if (!response.ok) {
-        throw new Error(`Failed to fetch rig data (${response.status}): ${rigUrlOrData}`);
+    let data: BindingsData;
+    let baseUrl = assetBaseUrl;
+    if (typeof bindingsUrlOrData === 'string') {
+      const resp = await fetch(bindingsUrlOrData);
+      if (!resp.ok) {
+        throw new Error(`Failed to fetch bindings.json (${resp.status})`);
       }
-      data = (await response.json()) as RigData;
-      const lastSlash = rigUrlOrData.lastIndexOf('/');
-      baseDir = assetBaseUrl ?? (lastSlash >= 0 ? rigUrlOrData.slice(0, lastSlash + 1) : '/');
+      data = (await resp.json()) as BindingsData;
+      const slash = bindingsUrlOrData.lastIndexOf('/');
+      baseUrl = slash >= 0 ? bindingsUrlOrData.slice(0, slash) : '/character';
     } else {
-      data = rigUrlOrData;
-      baseDir = assetBaseUrl ?? '/character/';
+      data = bindingsUrlOrData;
     }
 
-    if (this.destroyed) return;
+    this.clearParts();
+    this.bindings = data;
+    this.deformerTree = new Live2DDeformerTree(data.deformer_tree);
+    this.physicsEngine = new Live2DPhysicsEngine(data.physics);
 
-    // Sort layers strictly bottom-to-top by z_index
-    const sortedLayers = [...data.layers].sort((a, b) => a.z_index - b.z_index);
+    const sortedParts = [...data.parts].sort((a, b) => a.z_index - b.z_index);
 
-    // Preload all PNG layer textures in parallel
-    const loadedTextures = await Promise.all(
-      sortedLayers.map((layer) => loadLayerTexture(resolveAssetUrl(layer.file, baseDir))),
+    // Load all textures cleanly
+    const loadedTextures = new Map<string, Texture>();
+    await Promise.all(
+      sortedParts.map(async (part) => {
+        if (customTextures?.has(part.id)) {
+          loadedTextures.set(part.id, customTextures.get(part.id)!);
+          return;
+        }
+        const url =
+          part.file.startsWith('blob:') || part.file.startsWith('http') || part.file.startsWith('/')
+            ? part.file
+            : `${baseUrl}/${part.file}`;
+        const tex = (await Assets.load(url)) as Texture;
+        if (tex.source) {
+          tex.source.autoGenerateMipmaps = false;
+          tex.source.scaleMode = 'linear';
+        }
+        loadedTextures.set(part.id, tex);
+        this.ownedTextures.push(tex);
+      }),
     );
 
-    if (this.destroyed) {
-      for (const item of loadedTextures) {
-        if (item.owned) item.texture.destroy(true);
-      }
-      return;
-    }
+    if (this.destroyed || !this.avatarContainer) return;
 
-    this.clearCharacterLayers();
+    // Create PixiJS v8 Mesh + MeshGeometry per part
+    for (const part of sortedParts) {
+      const texture = loadedTextures.get(part.id);
+      if (!texture) continue;
 
-    this.rigData = {
-      ...data,
-      layers: sortedLayers,
-    };
-    this.parallaxCtx = buildParallaxContext(this.rigData);
-    this.deformAnchors = buildSharedDeformAnchors(this.rigData);
-    this.hairPhysics = new HairPhysicsSystem(this.rigData);
-
-    const root = this.characterRoot;
-    if (!root) return;
-
-    // 1. Construct one PixiJS v8 deformable triangulated Mesh per artwork layer
-    for (let i = 0; i < sortedLayers.length; i++) {
-      const def = sortedLayers[i];
-      const { texture, owned } = loadedTextures[i];
-      if (owned) {
-        this.ownedTextures.push(texture);
-      }
-
-      const buffers = createGridMeshBuffers(def.bbox, def.mesh_grid.cols, def.mesh_grid.rows);
+      const buffers = createGridBuffers(part.bbox, part.mesh_grid.cols, part.mesh_grid.rows);
       const geometry = new MeshGeometry({
         positions: buffers.positions,
         uvs: buffers.uvs,
         indices: buffers.indices,
-        shrinkBuffersToFit: false,
       });
+      const mesh = new Mesh({ geometry, texture });
+      mesh.alpha = part.default_opacity;
+      mesh.visible = part.default_opacity > 0.001;
 
-      const mesh = new Mesh<MeshGeometry>({
-        geometry,
-        texture,
-        label: def.id,
-      });
-      mesh.zIndex = def.z_index;
-      mesh.alpha = def.default_opacity ?? 1;
+      // Optional subtle contact shadow for SideHairL/R over torso
+      let shadowMesh: Mesh<MeshGeometry> | undefined;
+      let shadowGeometry: MeshGeometry | undefined;
+      let shadowPositions: Float32Array | undefined;
+      if ((part.contact_shadow_alpha ?? 0) > 0) {
+        shadowPositions = new Float32Array(buffers.positions);
+        shadowGeometry = new MeshGeometry({
+          positions: shadowPositions,
+          uvs: new Float32Array(buffers.uvs),
+          indices: new Uint32Array(buffers.indices),
+        });
+        shadowMesh = new Mesh({ geometry: shadowGeometry, texture });
+        shadowMesh.tint = 0x090e20;
+        shadowMesh.alpha = 0;
+        shadowMesh.visible = false;
+        this.avatarContainer.addChild(shadowMesh);
+      }
 
-      root.addChild(mesh);
+      this.avatarContainer.addChild(mesh);
 
-      const runtimeLayer: RuntimeLayer = {
-        def,
+      const runtimePart: RuntimePart = {
+        def: part,
         buffers,
         geometry,
         mesh,
         texture,
+        shadowMesh,
+        shadowGeometry,
+        shadowPositions,
       };
-      this.runtimeLayers.push(runtimeLayer);
-      this.runtimeLayerById.set(def.id, runtimeLayer);
+      this.runtimeParts.push(runtimePart);
+      this.partMap.set(part.id, runtimePart);
     }
 
-    // 2. Attach real PixiJS v8 AlphaMask clipping for layers with mask_by (e.g. iris_l -> eye_white_l)
-    for (const entry of this.runtimeLayers) {
-      const maskSourceId = entry.def.mask_by;
-      if (!maskSourceId) continue;
-
-      const sourceLayer = this.runtimeLayerById.get(maskSourceId);
-      if (!sourceLayer) continue;
-
-      const maskPositions = new Float32Array(sourceLayer.buffers.positions);
+    // Wire PixiJS v8 AlphaMask for IrisL/R clipped strictly by EyeGazePatchL/R
+    for (const part of this.runtimeParts) {
+      if (!part.def.mask_by) continue;
+      const src = this.partMap.get(part.def.mask_by);
+      if (!src) continue;
+      const maskPositions = new Float32Array(src.buffers.positions);
       const maskGeometry = new MeshGeometry({
         positions: maskPositions,
-        uvs: new Float32Array(sourceLayer.buffers.uvs),
-        indices: new Uint32Array(sourceLayer.buffers.indices),
-        shrinkBuffersToFit: false,
+        uvs: new Float32Array(src.buffers.uvs),
+        indices: new Uint32Array(src.buffers.indices),
       });
-
-      const maskMesh = new Mesh<MeshGeometry>({
-        geometry: maskGeometry,
-        texture: sourceLayer.texture,
-        label: `${entry.def.id}_alpha_mask`,
-      });
-      maskMesh.zIndex = entry.def.z_index;
-      root.addChild(maskMesh);
-
-      const alphaMask = new AlphaMask({ mask: maskMesh });
-      entry.mesh.setMask({ channel: 'alpha', inverse: false });
-      entry.mesh.addEffect(alphaMask);
-
-      entry.maskEntry = {
-        sourceLayerId: maskSourceId,
+      const maskMesh = new Mesh({ geometry: maskGeometry, texture: src.texture });
+      maskMesh.renderable = false;
+      this.avatarContainer.addChild(maskMesh);
+      const effect = new AlphaMask({ mask: maskMesh });
+      part.mesh.effects = [effect];
+      part.maskEntry = {
+        sourcePartId: src.def.id,
         positions: maskPositions,
         geometry: maskGeometry,
         mesh: maskMesh,
-        effect: alphaMask,
+        effect,
       };
     }
 
     this.ready = true;
-    if (this.visualOptions.physicsEnabled) {
-      this.hairPhysics.settleAll(this.currentPose);
-    } else {
-      this.hairPhysics.resetAll();
-    }
-
-    this.applyCameraTransform();
-    this.updateCharacterMeshes();
-    this.app?.renderer.render(this.app.stage);
+    this.updateAvatarTransform();
+    this.setPose(this.targetPose, { immediate: true });
   }
 
   setPose(pose: Partial<Rig25DPose>, options?: SetPoseOptions): void {
-    const merged = clampRig25DPose({
+    this.targetPose = {
       ...this.targetPose,
       ...pose,
-    });
-    this.targetPose = merged;
-
+    };
     if (options?.immediate) {
-      this.deterministicHold = true;
-      this.currentPose = { ...merged };
-      this.prevHeadState = {
-        yaw: merged.yaw,
-        pitch: merged.pitch,
-        roll: merged.roll,
-      };
-
-      if (this.hairPhysics) {
-        if (this.visualOptions.physicsEnabled) {
-          this.hairPhysics.settleAll(this.currentPose);
-        } else {
-          this.hairPhysics.resetAll();
-        }
-      }
-
-      if (this.ready && this.app) {
-        this.updateCharacterMeshes();
+      this.currentPose = { ...this.targetPose };
+      this.bus.applyRig25DPose(this.currentPose);
+      this.physicsEngine?.settle(this.bus, this.visualOptions.physicsEnabled);
+      this.applyDeformation();
+      if (this.app) {
         this.app.renderer.render(this.app.stage);
       }
-    } else {
-      this.deterministicHold = false;
     }
   }
 
   setVisualOptions(opts: Partial<Rig25DVisualOptions>): void {
-    const prevBg = this.visualOptions.backgroundMode;
-    const prevPhysics = this.visualOptions.physicsEnabled;
-
-    this.visualOptions = {
-      ...this.visualOptions,
-      ...opts,
-      rimIntensity: clamp(opts.rimIntensity ?? this.visualOptions.rimIntensity, 0, 1),
-      zoom: clamp(opts.zoom ?? this.visualOptions.zoom, 0.35, 4.0),
-      panX: Number.isFinite(opts.panX ?? this.visualOptions.panX)
-        ? (opts.panX ?? this.visualOptions.panX)
-        : 0,
-      panY: Number.isFinite(opts.panY ?? this.visualOptions.panY)
-        ? (opts.panY ?? this.visualOptions.panY)
-        : 0,
-    };
-
-    if (!this.visualOptions.physicsEnabled && prevPhysics) {
-      this.hairPhysics?.resetAll();
-    } else if (this.visualOptions.physicsEnabled && !prevPhysics) {
-      this.hairPhysics?.settleAll(this.currentPose);
+    this.visualOptions = { ...this.visualOptions, ...opts };
+    this.redrawBackdrop();
+    this.updateAvatarTransform();
+    if (this.moteLayer) {
+      this.moteLayer.visible =
+        this.visualOptions.particlesEnabled && this.visualOptions.backgroundMode === 'piano';
     }
-
-    if (prevBg !== this.visualOptions.backgroundMode || opts.rimIntensity !== undefined || opts.particlesEnabled !== undefined) {
-      this.rebuildBackground();
-    }
-
-    this.applyCameraTransform();
-    if (this.ready && this.app) {
-      this.updateCharacterMeshes();
-      this.app.renderer.render(this.app.stage);
+    if (this.ready) {
+      this.applyDeformation();
+      this.app?.renderer.render(this.app.stage);
     }
   }
 
@@ -490,371 +390,342 @@ export class Rig25DStage {
     return { ...this.visualOptions };
   }
 
+  getParameterSnapshot(): Record<string, number> {
+    return { ...this.bus.snapshot() };
+  }
+
   getDebugInfo(): Rig25DDebugInfo {
     return {
       ready: this.ready,
-      layerCount: this.runtimeLayers.length,
-      canvasWidth: this.rigData?.canvas_size.width ?? 0,
-      canvasHeight: this.rigData?.canvas_size.height ?? 0,
-      pose: { ...this.currentPose },
+      layerCount: this.runtimeParts.length,
+      canvasWidth: this.bindings?.canvas_size.width ?? 0,
+      canvasHeight: this.bindings?.canvas_size.height ?? 0,
+      ingestionMode: this.bindings?.ingestion_mode ?? 'unknown',
+      pose: this.getPose(),
+      parameters: this.getParameterSnapshot(),
       mode: 'rig25d',
     };
   }
 
   resize(width: number, height: number): void {
-    if (this.destroyed || !this.app) return;
-    const safeW = Math.max(1, Math.round(width));
-    const safeH = Math.max(1, Math.round(height));
-    if (safeW === this.viewportWidth && safeH === this.viewportHeight) return;
-
-    this.viewportWidth = safeW;
-    this.viewportHeight = safeH;
-    this.app.renderer.resize(safeW, safeH);
-    this.rebuildBackground();
-    this.applyCameraTransform();
-    this.app.renderer.render(this.app.stage);
+    this.width = Math.max(1, width);
+    this.height = Math.max(1, height);
+    if (this.app) {
+      this.app.renderer.resize(this.width, this.height);
+    }
+    this.redrawBackdrop();
+    this.updateAvatarTransform();
   }
 
   destroy(): void {
-    if (this.destroyed) return;
     this.destroyed = true;
-    this.ready = false;
-
-    if (this.app && this.tickerBound) {
-      this.app.ticker.remove(this.onTick);
-      this.tickerBound = false;
-    }
-
-    this.clearCharacterLayers();
-
-    this.glowAuraTexture?.destroy(true);
-    this.glowAuraTexture = null;
-    this.moteTexture?.destroy(true);
-    this.moteTexture = null;
-    this.motes = [];
-
     if (this.app) {
-      this.app.destroy({ removeView: true }, { children: true, texture: false });
+      this.app.ticker.remove(this.onTick);
+      this.clearParts();
+      this.moteTexture?.destroy(true);
+      this.moteTexture = null;
+      this.app.destroy(true, { children: true });
       this.app = null;
     }
-
-    this.backgroundLayer = null;
-    this.bgGraphics = null;
-    this.rimGlowSprite = null;
-    this.particleLayer = null;
-    this.characterRoot = null;
-    this.rigData = null;
-    this.parallaxCtx = null;
-    this.deformAnchors = null;
-    this.hairPhysics = null;
   }
 
-  private stepFrame(dt: number): void {
-    this.breathPhase += dt;
-
-    // Update ambient light motes (only visible in piano mode when particles enabled)
-    this.updateAmbientMotes(dt);
-
-    if (!this.ready || !this.rigData) return;
-
-    if (!this.deterministicHold) {
-      const smooth = dt > 0 ? 1 - Math.exp(-dt * 22) : 1;
-      this.currentPose = {
-        yaw: lerp(this.currentPose.yaw, this.targetPose.yaw, smooth),
-        pitch: lerp(this.currentPose.pitch, this.targetPose.pitch, smooth),
-        roll: lerp(this.currentPose.roll, this.targetPose.roll, smooth),
-        blinkLeft: lerp(this.currentPose.blinkLeft, this.targetPose.blinkLeft, smooth),
-        blinkRight: lerp(this.currentPose.blinkRight, this.targetPose.blinkRight, smooth),
-        eyeX: lerp(this.currentPose.eyeX, this.targetPose.eyeX, smooth),
-        eyeY: lerp(this.currentPose.eyeY, this.targetPose.eyeY, smooth),
-        mouthOpen: lerp(this.currentPose.mouthOpen, this.targetPose.mouthOpen, smooth),
-        vowel: this.targetPose.vowel,
-        expression: this.targetPose.expression,
-        browLift: lerp(this.currentPose.browLift ?? 0, this.targetPose.browLift ?? 0, smooth),
-        breathing: lerp(this.currentPose.breathing ?? 0, this.targetPose.breathing ?? 0, smooth),
-      };
-
-      if (this.hairPhysics && this.visualOptions.physicsEnabled && dt > 0) {
-        const yawVel = (this.currentPose.yaw - this.prevHeadState.yaw) / dt;
-        const pitchVel = (this.currentPose.pitch - this.prevHeadState.pitch) / dt;
-        const rollVelRad = ((this.currentPose.roll - this.prevHeadState.roll) * DEG_TO_RAD) / dt;
-
-        const canvasW = this.rigData.canvas_size.width;
-        const canvasH = this.rigData.canvas_size.height;
-
-        const headVelocity: HairHeadVelocity = {
-          vx: (yawVel / 30) * canvasW * 0.04,
-          vy: -(pitchVel / 20) * canvasH * 0.02,
-          omega: rollVelRad,
-          headRollRad: this.currentPose.roll * DEG_TO_RAD,
-          yawNorm: this.currentPose.yaw / 30,
-        };
-
-        this.anchorScratch.clear();
-        for (const layer of this.runtimeLayers) {
-          if (layer.def.physics) {
-            this.anchorScratch.set(layer.def.id, {
-              x: layer.def.pivot.x,
-              y: layer.def.pivot.y,
-            });
-          }
-        }
-
-        this.hairPhysics.stepAll(dt, this.anchorScratch, headVelocity, this.breathPhase);
-      }
-
-      this.prevHeadState = {
-        yaw: this.currentPose.yaw,
-        pitch: this.currentPose.pitch,
-        roll: this.currentPose.roll,
-      };
+  private clearParts(): void {
+    for (const part of this.runtimeParts) {
+      part.mesh.destroy();
+      part.geometry.destroy();
+      part.shadowMesh?.destroy();
+      part.shadowGeometry?.destroy();
+      part.maskEntry?.mesh.destroy();
+      part.maskEntry?.geometry.destroy();
     }
-
-    this.updateCharacterMeshes();
+    this.runtimeParts = [];
+    this.partMap.clear();
   }
 
-  private updateCharacterMeshes(): void {
-    if (!this.rigData || !this.parallaxCtx || !this.deformAnchors) return;
-
-    const canvasSize = this.rigData.canvas_size;
-    const pose = this.currentPose;
-
-    // 1. Deform every layer's triangulated vertex positions in-place and upload to GPU
-    for (const entry of this.runtimeLayers) {
-      const def = entry.def;
-      const transform = solveLayerTransform(pose, def, canvasSize, this.parallaxCtx);
-      const hairOffsets =
-        this.visualOptions.physicsEnabled && this.hairPhysics
-          ? this.hairPhysics.getOffsets(def.id)
-          : null;
-
-      deformLayerMesh(def, entry.buffers, pose, transform, this.deformAnchors, hairOffsets);
-
-      // Update vertex position buffer on GPU (also refreshes geometry bounds & mesh view)
-      entry.geometry.getBuffer('aPosition').update();
-
-      // Strict eye-blink zero-ghosting visibility & alpha control
-      if (isEyeWhiteId(def.id) || isIrisId(def.id)) {
-        const isLeft = isViewerLeftLayer(def, canvasSize.width);
-        const blink = isLeft ? pose.blinkLeft : pose.blinkRight;
-        const openFactor = computeEyeOpenFactor(blink);
-
-        if (openFactor <= 0.02) {
-          entry.mesh.visible = false;
-          entry.mesh.alpha = 0;
-        } else {
-          entry.mesh.visible = true;
-          // Smooth micro-fade right before lid seals to eliminate any sub-pixel flicker
-          const edgeFade = blink > 0.86 ? clamp((0.95 - blink) / 0.09, 0, 1) : 1;
-          entry.mesh.alpha = transform.opacity * edgeFade;
-        }
-      } else if (def.id === 'mouth_inside') {
-        entry.mesh.visible = transform.opacity > 0.005;
-        entry.mesh.alpha = transform.opacity;
-      } else {
-        entry.mesh.visible = transform.opacity > 0.002;
-        entry.mesh.alpha = transform.opacity;
-      }
+  private initMotes(): void {
+    if (!this.moteLayer) return;
+    this.moteTexture = createSoftMoteTexture();
+    const count = 24;
+    for (let i = 0; i < count; i++) {
+      const sprite = new Sprite(this.moteTexture);
+      sprite.anchor.set(0.5);
+      const seed = (i * 1.6180339887) % 1;
+      const baseScale = 0.22 + ((i * 37) % 10) * 0.045;
+      sprite.scale.set(baseScale);
+      const baseAlpha = 0.16 + ((i * 23) % 10) * 0.035;
+      sprite.alpha = baseAlpha;
+      this.moteLayer.addChild(sprite);
+      this.motes.push({
+        sprite,
+        normX: seed,
+        normY: ((i * 0.293) % 1),
+        speedY: 0.014 + ((i * 19) % 10) * 0.0025,
+        driftPhase: i * 1.3,
+        driftAmp: 12 + (i % 5) * 6,
+        baseAlpha,
+        baseScale,
+      });
     }
-
-    // 2. Sync AlphaMask companion meshes directly from their deformed source sclera meshes
-    for (const entry of this.runtimeLayers) {
-      const mask = entry.maskEntry;
-      if (!mask) continue;
-
-      const source = this.runtimeLayerById.get(mask.sourceLayerId);
-      if (!source) continue;
-
-      mask.positions.set(source.buffers.positions);
-      mask.geometry.getBuffer('aPosition').update();
-    }
+    this.moteLayer.visible =
+      this.visualOptions.particlesEnabled && this.visualOptions.backgroundMode === 'piano';
   }
 
-  private applyCameraTransform(): void {
-    if (!this.characterRoot || !this.rigData) return;
-    const cw = this.rigData.canvas_size.width;
-    const ch = this.rigData.canvas_size.height;
-    const vw = this.viewportWidth;
-    const vh = this.viewportHeight;
-
-    // Fit entire 1500x2388 character cleanly inside viewport at zoom=1.0
-    const baseFitScale = Math.min((vw * 0.92) / cw, (vh * 0.97) / ch);
-    const scale = baseFitScale * this.visualOptions.zoom;
-
-    this.characterRoot.scale.set(scale, scale);
-    this.characterRoot.position.set(
-      vw * 0.5 - cw * 0.5 * scale + this.visualOptions.panX,
-      vh * 0.5 - ch * 0.48 * scale + this.visualOptions.panY,
-    );
-
-    // Keep piano rim aura gently centered behind character's head/shoulders
-    if (this.rimGlowSprite) {
-      const headX = this.parallaxCtx?.headPivot.x ?? cw * 0.51;
-      const headY = (this.parallaxCtx?.headPivot.y ?? ch * 0.28) * 0.88;
-      this.rimGlowSprite.position.set(
-        this.characterRoot.position.x + headX * scale,
-        this.characterRoot.position.y + headY * scale,
-      );
-      const auraSize = Math.max(vw, vh) * 0.72 * Math.min(1.4, Math.max(0.75, this.visualOptions.zoom));
-      this.rimGlowSprite.width = auraSize;
-      this.rimGlowSprite.height = auraSize;
-    }
-  }
-
-  private rebuildBackground(): void {
-    if (!this.app || !this.bgGraphics || !this.rimGlowSprite || !this.particleLayer) return;
-
-    const w = this.viewportWidth;
-    const h = this.viewportHeight;
-    const mode = this.visualOptions.backgroundMode;
-
+  private redrawBackdrop(): void {
+    if (!this.bgGraphics || !this.rimAura) return;
     this.bgGraphics.clear();
+    this.rimAura.clear();
 
-    if (mode === 'transparent') {
-      this.app.renderer.background.color = 0x000000;
-      this.app.renderer.background.alpha = 0;
-      this.bgGraphics.visible = false;
-      this.rimGlowSprite.visible = false;
-      this.particleLayer.visible = false;
+    const { backgroundMode, rimIntensity } = this.visualOptions;
+    if (backgroundMode === 'transparent') {
+      return;
+    }
+    if (backgroundMode === 'chroma') {
+      this.bgGraphics.rect(0, 0, this.width, this.height).fill({ color: 0x00ff00, alpha: 1 });
       return;
     }
 
-    if (mode === 'chroma') {
-      this.app.renderer.background.color = 0x00ff00;
-      this.app.renderer.background.alpha = 1;
-      this.bgGraphics.visible = true;
-      this.bgGraphics.rect(0, 0, w, h).fill({ color: 0x00ff00, alpha: 1 });
-      this.rimGlowSprite.visible = false;
-      this.particleLayer.visible = false;
-      return;
-    }
-
-    // Midnight piano VFX stage backdrop (matching ref_dress_piano.png palette)
-    this.app.renderer.background.color = 0x070b1a;
-    this.app.renderer.background.alpha = 1;
-    this.bgGraphics.visible = true;
-
-    const bgGrad = new FillGradient({
-      type: 'linear',
-      start: { x: 0.15, y: 0 },
-      end: { x: 0.85, y: 1 },
-      colorStops: [
-        { offset: 0, color: '#050814' },
-        { offset: 0.45, color: '#0C1430' },
-        { offset: 0.82, color: '#16214A' },
-        { offset: 1, color: '#1F2B5C' },
-      ],
-      textureSpace: 'local',
-    });
-
-    this.bgGraphics.rect(0, 0, w, h).fill(bgGrad);
-
-    // Subtle soft concert-stage diagonal light wash (environmental only)
-    const sheenGrad = new FillGradient({
+    // Midnight Piano atmospheric gradient (matching ref_dress_piano.png)
+    const grad = new FillGradient({
       type: 'linear',
       start: { x: 0, y: 0 },
-      end: { x: 0.7, y: 0.85 },
+      end: { x: 0, y: 1 },
       colorStops: [
-        { offset: 0, color: 'rgba(122, 140, 255, 0.14)' },
-        { offset: 0.5, color: 'rgba(79, 208, 232, 0.04)' },
-        { offset: 1, color: 'rgba(5, 8, 20, 0)' },
+        { offset: 0, color: '#070b18' },
+        { offset: 0.52, color: '#0f1833' },
+        { offset: 1, color: '#090d1c' },
       ],
-      textureSpace: 'local',
     });
-    this.bgGraphics.rect(0, 0, w, h).fill(sheenGrad);
+    this.bgGraphics.rect(0, 0, this.width, this.height).fill(grad);
 
-    this.rimGlowSprite.visible = this.visualOptions.rimIntensity > 0.01;
-    this.rimGlowSprite.alpha = this.visualOptions.rimIntensity * 0.42;
-
-    this.particleLayer.visible = this.visualOptions.particlesEnabled;
-  }
-
-  private initAmbientMotes(): void {
-    if (!this.particleLayer) return;
-
-    this.moteTexture = createRadialGlowTexture(
-      48,
-      'rgba(235, 242, 255, 0.95)',
-      'rgba(122, 140, 255, 0.35)',
-    );
-
-    const tints = [0x9fb4ff, 0x7a8cff, 0x4fd0e8, 0xe8eeff];
-    this.motes = [];
-
-    for (let i = 0; i < MOTE_COUNT; i++) {
-      // Deterministic Halton-like scatter so initial frame looks balanced
-      const normX = ((i * 0.6180339887) % 1 + 1) % 1;
-      const normY = ((i * 0.3819660113 + 0.17) % 1 + 1) % 1;
-      const sprite = new Sprite({ texture: this.moteTexture, label: `mote_${i}` });
-      sprite.anchor.set(0.5, 0.5);
-      sprite.tint = tints[i % tints.length];
-      const baseScale = 0.18 + ((i * 19) % 10) * 0.045;
-      sprite.scale.set(baseScale);
-
-      const mote: AmbientMote = {
-        sprite,
-        normX,
-        normY,
-        speedY: 0.012 + ((i * 13) % 9) * 0.0028,
-        driftAmp: 12 + ((i * 7) % 18),
-        driftFreq: 0.45 + ((i * 11) % 7) * 0.12,
-        phase: i * 0.83,
-        baseAlpha: 0.22 + ((i * 17) % 10) * 0.045,
-        baseScale,
-      };
-      sprite.position.set(normX * this.viewportWidth, normY * this.viewportHeight);
-      sprite.alpha = mote.baseAlpha;
-      this.particleLayer.addChild(sprite);
-      this.motes.push(mote);
+    if (rimIntensity > 0.01) {
+      const cx = this.width * 0.5 + this.visualOptions.panX * 0.4;
+      const cy = this.height * 0.42 + this.visualOptions.panY * 0.4;
+      const r = Math.max(this.width, this.height) * 0.44;
+      const auraGrad = new FillGradient({
+        type: 'radial',
+        center: { x: 0.5, y: 0.5 },
+        innerRadius: 0.02,
+        outerCenter: { x: 0.5, y: 0.5 },
+        outerRadius: 0.5,
+        colorStops: [
+          { offset: 0, color: `rgba(122, 140, 255, ${(0.22 * rimIntensity).toFixed(3)})` },
+          { offset: 0.55, color: `rgba(79, 208, 232, ${(0.08 * rimIntensity).toFixed(3)})` },
+          { offset: 1, color: 'rgba(10, 16, 36, 0)' },
+        ],
+      });
+      this.rimAura.circle(cx, cy, r).fill(auraGrad);
     }
   }
 
-  private updateAmbientMotes(dt: number): void {
-    if (
-      !this.particleLayer ||
-      !this.particleLayer.visible ||
-      this.visualOptions.backgroundMode !== 'piano' ||
-      !this.visualOptions.particlesEnabled
-    ) {
-      return;
-    }
+  private updateAvatarTransform(): void {
+    if (!this.avatarContainer || !this.bindings) return;
+    const cw = this.bindings.canvas_size.width;
+    const ch = this.bindings.canvas_size.height;
 
-    const w = this.viewportWidth;
-    const h = this.viewportHeight;
+    // Frame portrait cleanly: show upper body + full head + long sidelocks
+    const fitScale = Math.min((this.width * 0.92) / cw, (this.height * 1.18) / ch);
+    const scale = fitScale * this.visualOptions.zoom;
 
-    for (const mote of this.motes) {
-      mote.normY -= mote.speedY * dt;
-      if (mote.normY < -0.05) {
-        mote.normY = 1.05;
+    this.avatarContainer.scale.set(scale);
+    // Align top of head cleanly near top margin (~5% from top)
+    const offsetX = (this.width - cw * scale) * 0.5 + this.visualOptions.panX;
+    const offsetY = this.height * 0.03 + this.visualOptions.panY;
+    this.avatarContainer.position.set(offsetX, offsetY);
+  }
+
+  private readonly onTick = (ticker: Ticker): void => {
+    if (!this.ready || this.destroyed) return;
+    const dt = Math.min(ticker.deltaMS / 1000, 0.05);
+    this.elapsedSec += dt;
+
+    // Smoothly approach targetPose
+    const alpha = 1 - Math.exp(-18 * dt);
+    this.currentPose = {
+      yaw: lerp(this.currentPose.yaw, this.targetPose.yaw, alpha),
+      pitch: lerp(this.currentPose.pitch, this.targetPose.pitch, alpha),
+      roll: lerp(this.currentPose.roll, this.targetPose.roll, alpha),
+      blinkLeft: lerp(this.currentPose.blinkLeft, this.targetPose.blinkLeft, alpha),
+      blinkRight: lerp(this.currentPose.blinkRight, this.targetPose.blinkRight, alpha),
+      eyeX: lerp(this.currentPose.eyeX, this.targetPose.eyeX, alpha),
+      eyeY: lerp(this.currentPose.eyeY, this.targetPose.eyeY, alpha),
+      mouthOpen: lerp(this.currentPose.mouthOpen, this.targetPose.mouthOpen, alpha),
+      vowel: this.targetPose.vowel,
+      expression: this.targetPose.expression,
+      browLift: lerp(this.currentPose.browLift ?? 0, this.targetPose.browLift ?? 0, alpha),
+      breathing: lerp(this.currentPose.breathing ?? 0, this.targetPose.breathing ?? 0, alpha),
+    };
+
+    this.bus.applyRig25DPose(this.currentPose);
+    this.physicsEngine?.step(dt, this.bus, this.visualOptions.physicsEnabled);
+    this.applyDeformation();
+
+    // Animate ambient moonlight motes in Midnight Piano mode
+    if (this.moteLayer && this.moteLayer.visible) {
+      for (const m of this.motes) {
+        m.normY -= m.speedY * dt;
+        if (m.normY < -0.05) m.normY = 1.05;
+        const x = m.normX * this.width + Math.sin(this.elapsedSec * 0.7 + m.driftPhase) * m.driftAmp;
+        const y = m.normY * this.height;
+        m.sprite.position.set(x, y);
+        m.sprite.alpha = m.baseAlpha * (0.65 + 0.35 * Math.sin(this.elapsedSec * 1.4 + m.driftPhase));
       }
-      const x = mote.normX * w + Math.sin(this.breathPhase * mote.driftFreq + mote.phase) * mote.driftAmp;
-      const y = mote.normY * h;
-      const twinkle = 0.6 + 0.4 * Math.sin(this.breathPhase * (mote.driftFreq * 1.9) + mote.phase * 2.1);
-
-      mote.sprite.position.set(x, y);
-      mote.sprite.alpha = mote.baseAlpha * twinkle * (0.55 + 0.45 * this.visualOptions.rimIntensity);
     }
-  }
+  };
 
-  private clearCharacterLayers(): void {
-    for (const entry of this.runtimeLayers) {
-      if (entry.maskEntry) {
-        entry.mesh.removeEffect(entry.maskEntry.effect);
-        entry.maskEntry.effect.destroy();
-        entry.maskEntry.mesh.destroy();
-        entry.maskEntry.geometry.destroy();
+  private applyDeformation(): void {
+    if (!this.deformerTree || !this.bindings) return;
+    const params = this.bus.snapshot();
+    this.deformerTree.update(params);
+
+    const eyeLOpen = params.ParamEyeLOpen;
+    const eyeROpen = params.ParamEyeROpen;
+    const blinkL = clamp(1 - eyeLOpen, 0, 1);
+    const blinkR = clamp(1 - eyeROpen, 0, 1);
+    const eyeX = params.ParamEyeBallX;
+    const eyeY = params.ParamEyeBallY;
+    const gazeMag = Math.hypot(eyeX, eyeY);
+    const gazeActive = gazeMag > 0.02;
+    const gazeAlpha = gazeActive ? clamp((gazeMag - 0.02) / 0.14, 0, 1) : 0;
+
+    const mouthOpen = params.ParamMouthOpenY;
+    const expr = this.currentPose.expression;
+    const vowel = this.currentPose.vowel;
+
+    const canvasW = this.bindings.canvas_size.width;
+    const gazeShiftMaxX = canvasW * 0.011;
+    const gazeShiftMaxY = canvasW * 0.008;
+
+    for (const part of this.runtimeParts) {
+      const { def, buffers } = part;
+      const role = def.role;
+
+      // 1. Determine overlay visibility & opacity (strictly 0.0 at neutral for all overlays!)
+      let targetAlpha = def.default_opacity;
+      if (role === 'eye_gaze_patch_l') {
+        targetAlpha = gazeAlpha * (1 - clamp(blinkL * 1.6, 0, 1));
+      } else if (role === 'eye_gaze_patch_r') {
+        targetAlpha = gazeAlpha * (1 - clamp(blinkR * 1.6, 0, 1));
+      } else if (role === 'iris_l') {
+        targetAlpha = gazeAlpha * (1 - clamp(blinkL * 1.6, 0, 1));
+      } else if (role === 'iris_r') {
+        targetAlpha = gazeAlpha * (1 - clamp(blinkR * 1.6, 0, 1));
+      } else if (role === 'blink_l') {
+        targetAlpha = blinkL <= 0.02 ? 0 : clamp((blinkL - 0.02) / 0.55, 0, 1);
+      } else if (role === 'blink_r') {
+        targetAlpha = blinkR <= 0.02 ? 0 : clamp((blinkR - 0.02) / 0.55, 0, 1);
+      } else if (role === 'mouth_overlay') {
+        targetAlpha = mouthOpen <= 0.04 ? 0 : clamp((mouthOpen - 0.04) / 0.35, 0, 1);
+      } else if (role === 'smile_overlay') {
+        targetAlpha = expr === 'gentle_smile' && mouthOpen < 0.25 ? 1 - mouthOpen * 3.0 : 0;
+      } else if (role === 'blush_overlay') {
+        if (expr === 'blush') targetAlpha = 1.0;
+        else if (expr === 'gentle_smile') targetAlpha = 0.55;
+        else if (expr === 'melancholic') targetAlpha = 0.4;
+        else targetAlpha = 0;
+      } else if (role === 'sad_overlay') {
+        targetAlpha = expr === 'melancholic' ? (1 - Math.max(blinkL, blinkR)) : 0;
+      } else if (role === 'surprised_overlay') {
+        targetAlpha = expr === 'surprised' ? (1 - Math.max(blinkL, blinkR)) * 0.9 : 0;
       }
-      entry.mesh.destroy();
-      entry.geometry.destroy();
+
+      targetAlpha = clamp(targetAlpha, 0, 1);
+      part.mesh.alpha = targetAlpha;
+      part.mesh.visible = targetAlpha > 0.002;
+      if (!part.mesh.visible && !part.shadowMesh) {
+        continue;
+      }
+
+      // 2. Transform every grid vertex through local part motion + hierarchical deformer tree
+      const base = buffers.basePositions;
+      const out = buffers.positions;
+      const uvs = buffers.uvs;
+      const vCount = base.length / 2;
+
+      const chain = def.physics_param ? this.physicsEngine?.getChain(def.physics_param) : undefined;
+      const hairParamVal = def.physics_param ? (params[def.physics_param as keyof typeof params] ?? 0) : 0;
+      const hasPhysicsBend = Boolean(chain && Math.abs(hairParamVal) > 1e-5);
+      const maxBendPx = role === 'back_hair' ? canvasW * 0.032 : canvasW * 0.036;
+
+      // Vowel shape scaling factors for MouthOverlay
+      let mouthScaleX = 1.0;
+      let mouthScaleY = 1.0;
+      if (role === 'mouth_overlay' && mouthOpen > 0.04) {
+        mouthScaleY = 0.55 + mouthOpen * 0.55;
+        if (vowel === 'a') { mouthScaleX = 1.08; mouthScaleY *= 1.06; }
+        else if (vowel === 'i') { mouthScaleX = 1.24; mouthScaleY *= 0.62; }
+        else if (vowel === 'u') { mouthScaleX = 0.72; mouthScaleY *= 0.82; }
+        else if (vowel === 'e') { mouthScaleX = 1.18; mouthScaleY *= 0.84; }
+        else if (vowel === 'o') { mouthScaleX = 0.88; mouthScaleY *= 1.08; }
+      }
+
+      const pivX = def.pivot.x;
+      const pivY = def.pivot.y;
+
+      for (let i = 0; i < vCount; i++) {
+        let vx = base[i * 2];
+        let vy = base[i * 2 + 1];
+        const vCoord = uvs[i * 2 + 1];
+
+        // Iris gaze translation inside sclera mask
+        if (role === 'iris_l' || role === 'iris_r') {
+          vx += eyeX * gazeShiftMaxX;
+          vy -= eyeY * gazeShiftMaxY;
+        }
+
+        // Smooth lid-pinch during partial blink transition
+        if ((role === 'blink_l' || role === 'blink_r') && targetAlpha > 0.01) {
+          const b = role === 'blink_l' ? blinkL : blinkR;
+          const squeeze = lerp(0.86, 1.0, b);
+          vy = pivY + (vy - pivY) * squeeze;
+        }
+
+        // Vowel mouth shaping around mouth pivot
+        if (role === 'mouth_overlay' && mouthOpen > 0.04) {
+          vx = pivX + (vx - pivX) * mouthScaleX;
+          vy = pivY + (vy - pivY) * mouthScaleY;
+        }
+
+        // Multi-point curved pendulum mesh bend (strictly 0 at v=0 root, smoothly bent along tips)
+        if (hasPhysicsBend && chain) {
+          const bend = chain.sampleBend(vCoord);
+          vx += bend * maxBendPx;
+          vy += Math.abs(bend) * maxBendPx * 0.08 * vCoord;
+        }
+
+        // Hierarchical Live2D Deformer Tree evaluation (exact identity at neutral!)
+        const warped = this.deformerTree.transformVertex(vx, vy, def.deformer_parent, def.depth_z);
+        out[i * 2] = warped.x;
+        out[i * 2 + 1] = warped.y;
+      }
+
+      const posAttr = part.geometry.getAttribute('aPosition');
+      posAttr.buffer.update();
+
+      // Subtle contact shadow under swaying SideHairL/R (0 at neutral so neutral SSIM stays lossless!)
+      if (part.shadowMesh && part.shadowPositions && part.shadowGeometry) {
+        const swayMag = Math.abs(hairParamVal) + Math.abs(params.ParamAngleX) / 30;
+        const shadowAlpha = swayMag > 0.02 ? (def.contact_shadow_alpha ?? 0.14) * clamp(swayMag * 2.5, 0, 1) : 0;
+        part.shadowMesh.alpha = shadowAlpha;
+        part.shadowMesh.visible = shadowAlpha > 0.002;
+        if (part.shadowMesh.visible) {
+          const offX = role === 'side_hair_l' ? 7 : -7;
+          const offY = 5;
+          for (let i = 0; i < vCount; i++) {
+            part.shadowPositions[i * 2] = out[i * 2] + offX;
+            part.shadowPositions[i * 2 + 1] = out[i * 2 + 1] + offY;
+          }
+          part.shadowGeometry.getAttribute('aPosition').buffer.update();
+        }
+      }
     }
-    this.runtimeLayers = [];
-    this.runtimeLayerById.clear();
-    for (const tex of this.ownedTextures) {
-      tex.destroy(true);
-    }
-    this.ownedTextures = [];
-    if (this.characterRoot) {
-      this.characterRoot.removeChildren();
+
+    // Sync AlphaMask geometries to their deformed sclera backing meshes
+    for (const part of this.runtimeParts) {
+      if (!part.maskEntry) continue;
+      const src = this.partMap.get(part.maskEntry.sourcePartId);
+      if (!src) continue;
+      part.maskEntry.positions.set(src.buffers.positions);
+      part.maskEntry.geometry.getAttribute('aPosition').buffer.update();
     }
   }
 }
