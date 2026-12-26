@@ -15,6 +15,8 @@ export type Live2DParamId =
   | 'ParamEyeROpen'
   | 'ParamEyeBallX'
   | 'ParamEyeBallY'
+  | 'ParamBrowLY'
+  | 'ParamBrowRY'
   | 'ParamMouthOpenY'
   | 'ParamMouthForm'
   | 'ParamBodyAngleX'
@@ -41,6 +43,8 @@ export const LIVE2D_PARAM_SPECS: Record<Live2DParamId, ParamSpec> = {
   ParamEyeROpen: { id: 'ParamEyeROpen', min: 0, max: 1, defaultValue: 1 },
   ParamEyeBallX: { id: 'ParamEyeBallX', min: -1, max: 1, defaultValue: 0 },
   ParamEyeBallY: { id: 'ParamEyeBallY', min: -1, max: 1, defaultValue: 0 },
+  ParamBrowLY: { id: 'ParamBrowLY', min: -1, max: 1, defaultValue: 0 },
+  ParamBrowRY: { id: 'ParamBrowRY', min: -1, max: 1, defaultValue: 0 },
   ParamMouthOpenY: { id: 'ParamMouthOpenY', min: 0, max: 1, defaultValue: 0 },
   ParamMouthForm: { id: 'ParamMouthForm', min: -1, max: 1, defaultValue: 0 },
   ParamBodyAngleX: { id: 'ParamBodyAngleX', min: -10, max: 10, defaultValue: 0 },
@@ -109,15 +113,25 @@ export class Live2DParameterBus {
     this.set('ParamAngleY', pose.pitch);
     this.set('ParamAngleZ', pose.roll);
 
-    // Subtle body follow-through (proportional to head angles; identically 0 at neutral)
-    this.set('ParamBodyAngleX', pose.yaw * 0.22);
-    this.set('ParamBodyAngleY', pose.pitch * 0.18);
-    this.set('ParamBodyAngleZ', pose.roll * 0.20);
+    // Expressive coupled Live2D body follow-through (identically 0 at neutral)
+    this.set('ParamBodyAngleX', pose.yaw * 0.35);
+    this.set('ParamBodyAngleY', pose.pitch * 0.28);
+    this.set('ParamBodyAngleZ', pose.roll * 0.30);
 
     this.set('ParamEyeLOpen', 1.0 - clamp(pose.blinkLeft, 0, 1));
     this.set('ParamEyeROpen', 1.0 - clamp(pose.blinkRight, 0, 1));
     this.set('ParamEyeBallX', pose.eyeX);
     this.set('ParamEyeBallY', pose.eyeY);
+
+    let exprBrow = 0;
+    if (pose.expression === 'surprised') exprBrow = 0.65;
+    else if (pose.expression === 'gentle_smile') exprBrow = 0.22;
+    else if (pose.expression === 'blush') exprBrow = 0.10;
+    else if (pose.expression === 'melancholic') exprBrow = -0.18;
+    const browVal = clamp((pose.browLift ?? 0) + exprBrow, -1, 1);
+    this.set('ParamBrowLY', browVal);
+    this.set('ParamBrowRY', browVal);
+
     this.set('ParamMouthOpenY', pose.mouthOpen);
 
     let mouthForm = 0;

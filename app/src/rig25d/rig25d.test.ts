@@ -13,6 +13,11 @@ import {
 import { Live2DParameterBus } from './parameters';
 import { Live2DPhysicsEngine, PendulumChain } from './physicsEngine';
 import {
+  GAZE_SHIFT_RATIO_X,
+  GAZE_SHIFT_RATIO_Y,
+  evaluateHeadFacialMicroDeform,
+} from './Rig25DStage';
+import {
   QA_POSE_PRESETS,
   createDefaultRig25DPose,
   type DeformerTreeConfig,
@@ -383,5 +388,154 @@ describe('Live2DMotionPlayer & EyeOpenBouncePhysics', () => {
       bounce.step(1 / 60, 1.0, 1.0);
     }
     expect(bounce.sample().irisScaleL).toBeCloseTo(1.0, 3);
+  });
+});
+
+describe('Live2D Ultra 3D Dome, Neck, Shoulder Twist & Expressive Eyes', () => {
+  const SAMPLE_LANDMARKS = {
+    head_center: { x: 699, y: 378 },
+    neck_pivot: { x: 699, y: 618 },
+    chin: { x: 699, y: 591 },
+    eye_l: { x: 598, y: 390 },
+    eye_r: { x: 816, y: 397 },
+  };
+
+  it('uses >= 8x8 HeadXYWarp and >= 6x6 BodyWarp with opposite 3D ear counter-motion on Pitch', () => {
+    const tree = new Live2DDeformerTree(SAMPLE_DEFORMER_CONFIG, SAMPLE_LANDMARKS);
+    expect(tree.headXYWarp.cols).toBeGreaterThanOrEqual(8);
+    expect(tree.headXYWarp.rows).toBeGreaterThanOrEqual(8);
+    expect(tree.bodyWarp.cols).toBeGreaterThanOrEqual(6);
+    expect(tree.bodyWarp.rows).toBeGreaterThanOrEqual(6);
+
+    // Looking UP (ny = +1): face center rises UP (-Y), outer ear zone drops DOWN (+Y)!
+    const faceUp = evaluateHeadKeyform3x3(0.5, 0.5, 0, 1, 84, 65);
+    const earLeftUp = evaluateHeadKeyform3x3(0.12, 0.56, 0, 1, 84, 65);
+    const earRightUp = evaluateHeadKeyform3x3(0.88, 0.56, 0, 1, 84, 65);
+    expect(faceUp.y).toBeLessThan(-40);
+    expect(earLeftUp.y).toBeGreaterThan(15);
+    expect(earRightUp.y).toBeGreaterThan(15);
+
+    // Looking DOWN (ny = -1): face center drops DOWN (+Y), outer ear zone rises UP (-Y)!
+    const faceDown = evaluateHeadKeyform3x3(0.5, 0.5, 0, -1, 84, 65);
+    const earLeftDown = evaluateHeadKeyform3x3(0.12, 0.56, 0, -1, 84, 65);
+    expect(faceDown.y).toBeGreaterThan(40);
+    expect(earLeftDown.y).toBeLessThan(-15);
+
+    // Inner face shifts >= 2.0x more than outer contour on Yaw
+    const centerYaw = evaluateHeadKeyform3x3(0.5, 0.5, 1, 0, 84, 65);
+    const outerYaw = evaluateHeadKeyform3x3(0.92, 0.5, 1, 0, 84, 65);
+    expect(Math.abs(centerYaw.x)).toBeGreaterThan(Math.abs(outerYaw.x) * 2.0);
+  });
+
+  it('shears and stretches Neck cleanly at top (v=0) while pinning collar base (v=1) to 0%', () => {
+    const bus = new Live2DParameterBus();
+    bus.applyRig25DPose({
+      ...createDefaultRig25DPose(),
+      yaw: 20,
+      pitch: 15,
+      roll: 0,
+    });
+    const tree = new Live2DDeformerTree(SAMPLE_DEFORMER_CONFIG, SAMPLE_LANDMARKS);
+    tree.update(bus.snapshot());
+
+    const neckTop = tree.transformVertex(699, 550, 'NeckRotation', 0.05, 0.0);
+    const neckCollar = tree.transformVertex(699, 640, 'NeckRotation', 0.05, 1.0);
+    const pureBodyAtCollar = tree.bodyRotation.transformPoint(
+      tree.bodyWarp.transformPoint(699, 640).x,
+      tree.bodyWarp.transformPoint(699, 640).y,
+    );
+    const pureBodyAtTop = tree.bodyRotation.transformPoint(
+      tree.bodyWarp.transformPoint(699, 550).x,
+      tree.bodyWarp.transformPoint(699, 550).y,
+    );
+
+    // Collar base (v=1) has zero extra neck shear/stretch beyond bodyWarp
+    expect(neckCollar.x).toBeCloseTo(pureBodyAtCollar.x, 4);
+    expect(neckCollar.y).toBeCloseTo(pureBodyAtCollar.y, 4);
+    // Top of neck (v=0) shears right (+X) on yaw right and stretches upward (-Y) on pitch up
+    expect(neckTop.x - pureBodyAtTop.x).toBeGreaterThan(8);
+    expect(neckTop.y - pureBodyAtTop.y).toBeLessThan(-3);
+  });
+
+  it('twists shoulders in a 3D arc on BodyAngleX while grounding the bottom hem (v=1)', () => {
+    const bus = new Live2DParameterBus();
+    bus.applyRig25DPose({
+      ...createDefaultRig25DPose(),
+      yaw: 24,
+    });
+    // Coupled follow-through ratio 0.35
+    expect(bus.get('ParamBodyAngleX')).toBeCloseTo(24 * 0.35, 4);
+
+    const tree = new Live2DDeformerTree(SAMPLE_DEFORMER_CONFIG, SAMPLE_LANDMARKS);
+    tree.update(bus.snapshot());
+
+    const leftShoulder = tree.bodyWarp.transformPoint(320, 740);
+    const rightShoulder = tree.bodyWarp.transformPoint(1036, 740);
+    const bottomHem = tree.bodyWarp.transformPoint(678, 2160);
+
+    // Turning right (BodyAngleX > 0): near/left shoulder rises (-Y), far/right shoulder drops (+Y)
+    expect(leftShoulder.y).toBeLessThan(740 - 2);
+    expect(rightShoulder.y).toBeGreaterThan(740 + 2);
+    // Bottom hem stays strictly grounded
+    expect(bottomHem.x).toBeCloseTo(678, 4);
+    expect(bottomHem.y).toBeCloseTo(2160, 4);
+  });
+
+  it('supports 2.2x wide gaze, eyebrow mobility, eye-smile, and strict zero-destruction neutral', () => {
+    expect(GAZE_SHIFT_RATIO_X).toBeGreaterThanOrEqual(0.022);
+    expect(GAZE_SHIFT_RATIO_Y).toBeGreaterThanOrEqual(0.015);
+
+    const baseOpts = {
+      canvasWidth: 1356,
+      canvasHeight: 2160,
+      eyeL: SAMPLE_LANDMARKS.eye_l,
+      eyeR: SAMPLE_LANDMARKS.eye_r,
+      eyeX: 0,
+      eyeY: 0,
+      browLY: 0,
+      browRY: 0,
+      eyeSmile: 0,
+      expression: 'calm' as const,
+    };
+
+    // Strict Zero-Destruction Neutral: identically 0.0 displacement everywhere
+    const neutralBrow = evaluateHeadFacialMicroDeform(598, 306, baseOpts);
+    expect(neutralBrow.x).toBe(598);
+    expect(neutralBrow.y).toBe(306);
+
+    // Surprised brow lift raises brow zone (-Y)
+    const liftedBrow = evaluateHeadFacialMicroDeform(598, 306, {
+      ...baseOpts,
+      browLY: 0.85,
+      browRY: 0.85,
+      expression: 'surprised',
+    });
+    expect(liftedBrow.y).toBeLessThan(306 - 10);
+
+    // Melancholic worried brow: inner left brow (+X from eyeL) lifts higher than outer left brow (-X)
+    const innerL = evaluateHeadFacialMicroDeform(635, 306, {
+      ...baseOpts,
+      expression: 'melancholic',
+    });
+    const outerL = evaluateHeadFacialMicroDeform(560, 306, {
+      ...baseOpts,
+      expression: 'melancholic',
+    });
+    expect(innerL.y).toBeLessThan(outerL.y - 4);
+
+    // Live2D Eye-Smile lifts lower eyelid curve (-Y)
+    const lowerLid = evaluateHeadFacialMicroDeform(598, 422, {
+      ...baseOpts,
+      eyeSmile: 1.0,
+      expression: 'gentle_smile',
+    });
+    expect(lowerLid.y).toBeLessThan(422 - 4);
+
+    // Eye-socket micro-follow tracks strong horizontal gaze
+    const gazeFollow = evaluateHeadFacialMicroDeform(598, 390, {
+      ...baseOpts,
+      eyeX: 1.0,
+    });
+    expect(gazeFollow.x).toBeGreaterThan(598 + 3);
   });
 });

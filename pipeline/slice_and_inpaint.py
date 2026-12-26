@@ -44,7 +44,9 @@ PUBLIC_CHAR_DIR = REPO_ROOT / "app" / "public" / "character"
 PSD_NAME_ALIASES: List[Tuple[str, Tuple[str, ...], str, str, int, float, str]] = [
     # (canonical_id, keywords, group, deformer_parent, z_index, depth_z, role)
     ("BackHair", ("back_hair", "backhair", "hair_back", "bg_hair", "rear_hair"), "Hair", "BodyWarp", 10, -0.45, "back_hair"),
-    ("BodyTorso", ("body", "torso", "cloth", "shirt", "blazer", "dress", "neck", "arm"), "Body", "BodyWarp", 20, 0.0, "body_torso"),
+    ("BodyTorso", ("body", "torso", "cloth", "shirt", "blazer", "dress", "arm"), "Body", "BodyWarp", 20, 0.0, "body_torso"),
+    ("ChinShadow", ("chin_shadow", "chinshadow", "neck_shadow"), "Body", "NeckRotation", 32, 0.06, "chin_shadow"),
+    ("Neck", ("neck", "throat"), "Body", "NeckRotation", 28, 0.04, "neck"),
     ("HeadUnified", ("head", "face", "skin", "front_hair", "fronthair", "bangs"), "Head", "HeadXYWarp", 40, 0.12, "head_unified"),
     ("FrontHair", ("front_hair", "fronthair", "bangs", "forelock"), "Hair", "HeadXYWarp", 44, 0.28, "front_hair"),
     ("SideHairL", ("side_hair_l", "sidehairl", "sidelock_l", "hair_side_l", "left_side_hair"), "Hair", "HeadXYWarp", 45, 0.24, "side_hair_l"),
@@ -69,7 +71,7 @@ def _trim_rgba(rgba: np.ndarray, pad: int = 2) -> Tuple[np.ndarray, Dict[str, in
     y0 = max(0, int(ys.min()) - pad)
     x1 = min(w, int(xs.max()) + 1 + pad)
     y1 = min(h, int(ys.max()) + 1 + pad)
-    cropped = bleed_alpha_edges(rgba[y0:y1, x0:x1], iterations=2)
+    cropped = bleed_alpha_edges(rgba[y0:y1, x0:x1], iterations=3)
     return cropped, {"x": x0, "y": y0, "width": x1 - x0, "height": y1 - y0}
 
 
@@ -80,10 +82,52 @@ def _save_part_png(part_id: str, canvas_rgba: np.ndarray, out_dir: Path) -> Dict
     return bbox
 
 
-def _polygon_mask(h: int, w: int, pts: List[Tuple[float, float]]) -> np.ndarray:
+def _catmull_rom_closed(pts: List[Tuple[float, float]], subdivisions: int = 12) -> np.ndarray:
+    """Subdivide a closed polygon using a centripetal Catmull-Rom spline (alpha=0.5)."""
+    n = len(pts)
+    if n < 3:
+        return np.array(pts, dtype=np.float32)
+
+    p = np.array(pts, dtype=np.float32)
+    out: List[np.ndarray] = []
+    alpha = 0.5
+
+    for i in range(n):
+        p0 = p[(i - 1) % n]
+        p1 = p[i]
+        p2 = p[(i + 1) % n]
+        p3 = p[(i + 2) % n]
+
+        def _tj(ti: float, pa: np.ndarray, pb: np.ndarray) -> float:
+            dist = float(np.hypot(pb[0] - pa[0], pb[1] - pa[1]))
+            return ti + max(dist, 1e-3) ** alpha
+
+        t0 = 0.0
+        t1 = _tj(t0, p0, p1)
+        t2 = _tj(t1, p1, p2)
+        t3 = _tj(t2, p2, p3)
+
+        ts = np.linspace(t1, t2, subdivisions, endpoint=False)
+        for t in ts:
+            a1 = (t1 - t) / max(t1 - t0, 1e-5) * p0 + (t - t0) / max(t1 - t0, 1e-5) * p1
+            a2 = (t2 - t) / max(t2 - t1, 1e-5) * p1 + (t - t1) / max(t2 - t1, 1e-5) * p2
+            a3 = (t3 - t) / max(t3 - t2, 1e-5) * p2 + (t - t2) / max(t3 - t2, 1e-5) * p3
+            b1 = (t2 - t) / max(t2 - t0, 1e-5) * a1 + (t - t0) / max(t2 - t0, 1e-5) * a2
+            b2 = (t3 - t) / max(t3 - t1, 1e-5) * a2 + (t - t1) / max(t3 - t1, 1e-5) * a3
+            c = (t2 - t) / max(t2 - t1, 1e-5) * b1 + (t - t1) / max(t2 - t1, 1e-5) * b2
+            out.append(c)
+
+    return np.array(out, dtype=np.float32)
+
+
+def _smooth_polygon_mask(h: int, w: int, pts: List[Tuple[float, float]], subdivisions: int = 12) -> np.ndarray:
+    """Rasterize a smooth centripetal Catmull-Rom closed contour with anti-aliasing."""
     mask = np.zeros((h, w), dtype=np.uint8)
-    arr = np.array([[int(round(x)), int(round(y))] for x, y in pts], dtype=np.int32)
-    cv2.fillPoly(mask, [arr], 255)
+    dense = _catmull_rom_closed(pts, subdivisions=subdivisions)
+    dense[:, 0] = np.clip(dense[:, 0], 0.0, float(w - 1))
+    dense[:, 1] = np.clip(dense[:, 1], 0.0, float(h - 1))
+    arr = np.round(dense).astype(np.int32)
+    cv2.fillPoly(mask, [arr], 255, lineType=cv2.LINE_AA)
     return mask
 
 
@@ -181,64 +225,117 @@ def _extract_iris_and_sclera_patch(
     neutral_rgba: np.ndarray,
     eye_roi: Tuple[int, int, int, int],
 ) -> Tuple[np.ndarray, np.ndarray, Tuple[int, int]]:
-    """Extract tight interior iris pixels + local Telea-inpainted sclera backing (no synthetic shapes)."""
+    """Extract crisp centered iris pixels + full-aperture Telea-inpainted sclera backing."""
     h, w = neutral_rgba.shape[:2]
     x0, y0, x1, y1 = eye_roi
     sub = neutral_rgba[y0:y1, x0:x1]
     r, g, b, a = sub[..., 0].astype(int), sub[..., 1].astype(int), sub[..., 2].astype(int), sub[..., 3]
     luma = 0.299 * r + 0.587 * g + 0.114 * b
-
-    # Detect cool dark-blue/cyan iris pixels strictly inside the eye interior (exclude top lash & skin)
     sh, sw = sub.shape[:2]
-    # Vertical interior band excluding upper eyelash arch
-    interior_band = np.zeros((sh, sw), dtype=bool)
-    interior_band[int(sh * 0.22) : int(sh * 0.88), int(sw * 0.12) : int(sw * 0.88)] = True
 
-    is_cool_iris = (a > 200) & interior_band & (luma < 175) & ((b - r) >= -6)
+    # 1. Isolate crisp iris strictly below the upper eyelash arch (prevents lash merge!)
+    iris_band = np.zeros((sh, sw), dtype=bool)
+    iris_band[int(sh * 0.45) : int(sh * 0.86), int(sw * 0.16) : int(sw * 0.84)] = True
+
+    # Cool blue/cyan iris body + dark pupil inside iris_band
+    is_cool_iris = (a > 200) & iris_band & (luma < 190) & ((b - r) >= -8)
     num_labels, labels, stats, centroids = cv2.connectedComponentsWithStats(is_cool_iris.astype(np.uint8), connectivity=8)
 
     iris_mask = np.zeros((sh, sw), dtype=np.uint8)
-    cx, cy = x0 + sw // 2, y0 + sh // 2
+    lcx, lcy = sw // 2, int(round(sh * 0.65))
+    cx, cy = x0 + lcx, y0 + lcy
     if num_labels > 1:
-        # Pick largest component closest to eye center
         best_lbl = 1
         best_score = -1.0
         for lbl in range(1, num_labels):
             area = float(stats[lbl, cv2.CC_STAT_AREA])
             dx = centroids[lbl][0] - sw * 0.5
-            dy = centroids[lbl][1] - sh * 0.52
+            dy = centroids[lbl][1] - sh * 0.65
             dist = float(np.hypot(dx, dy)) + 1.0
             score = area / (dist ** 0.7)
             if score > best_score:
                 best_score = score
                 best_lbl = lbl
         iris_mask[labels == best_lbl] = 255
-        # Close bright specular catchlight holes inside the iris
-        iris_mask = cv2.morphologyEx(iris_mask, cv2.MORPH_CLOSE, cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (13, 13)))
+        # Close bright specular catchlight holes inside the iris cleanly
+        close_r = max(9, int(round(min(sw, sh) * 0.12)) | 1)
+        iris_mask = cv2.morphologyEx(
+            iris_mask, cv2.MORPH_CLOSE, cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (close_r, close_r))
+        )
+        # Keep only a tight oval around the iris centroid to eliminate any stray lash tail
         iy, ix = np.where(iris_mask > 0)
         if len(ix):
-            cx = x0 + int(round(ix.mean()))
-            cy = y0 + int(round(iy.mean()))
+            lcx = int(round(ix.mean()))
+            lcy = int(round(iy.mean()))
+            cx, cy = x0 + lcx, y0 + lcy
+            max_rx = max(6, int(round(sw * 0.23)))
+            max_ry = max(6, int(round(sh * 0.22)))
+            oval_guard = np.zeros((sh, sw), dtype=np.uint8)
+            cv2.ellipse(oval_guard, (lcx, lcy), (max_rx, max_ry), 0, 0, 360, 255, -1)
+            iris_mask = cv2.bitwise_and(iris_mask, oval_guard)
+            # Trim any bright sclera sliver attached to the outer rim while preserving interior catchlights
+            is_bright_sclera = (luma > 225) & (np.abs(r - b) < 24)
+            iris_eroded = cv2.erode(iris_mask, cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (9, 9)))
+            iris_rim = (iris_mask > 0) & (iris_eroded == 0)
+            iris_mask = np.where(iris_rim & is_bright_sclera, 0, iris_mask).astype(np.uint8)
 
-    # Build tight iris RGBA layer
+    # Build crisp, centered iris RGBA layer with clean catchlights & zero lash/skin bleed
     iris_layer = np.zeros((h, w, 4), dtype=np.uint8)
-    iris_soft = _feather_mask(iris_mask, sigma=1.2)
+    iris_soft = _feather_mask(iris_mask, sigma=1.1)
     iris_layer[y0:y1, x0:x1, :3] = sub[..., :3]
     iris_layer[y0:y1, x0:x1, 3] = np.clip(np.round(iris_soft * 255.0), 0, 255).astype(np.uint8)
 
-    # Build clean sclera backing patch by Telea-inpainting ONLY the iris hole from real surrounding sclera
-    sclera_mask = ((a > 200) & interior_band & (luma >= 175) & (np.abs(r - b) < 28)).astype(np.uint8) * 255
-    eye_aperture = cv2.bitwise_or(sclera_mask, iris_mask)
-    eye_aperture = cv2.morphologyEx(eye_aperture, cv2.MORPH_CLOSE, cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (11, 11)))
+    # 2. Expanded full sclera aperture inside the real eyelids so IrisL/R can glance far
+    #    horizontally and vertically without clipping prematurely
+    sclera_band = np.zeros((sh, sw), dtype=bool)
+    sclera_band[int(sh * 0.36) : int(sh * 0.89), int(sw * 0.04) : int(sw * 0.96)] = True
 
+    almond_mask = np.zeros((sh, sw), dtype=np.uint8)
+    cv2.ellipse(
+        almond_mask,
+        (lcx, lcy),
+        (int(round(sw * 0.46)), int(round(sh * 0.24))),
+        0,
+        0,
+        360,
+        255,
+        -1,
+    )
+    # Exclude dark upper eyelash pixels outside the iris so lashes stay crisp on HeadUnified
+    is_dark_lash = (luma < 75) & (iris_mask == 0)
+    sclera_mask = (
+        (a > 200)
+        & sclera_band
+        & (almond_mask > 0)
+        & (~is_dark_lash)
+        & (luma >= 155)
+        & (np.abs(r - b) < 34)
+    ).astype(np.uint8) * 255
+
+    eye_aperture = cv2.bitwise_or(sclera_mask, iris_mask)
+    eye_aperture = cv2.morphologyEx(
+        eye_aperture, cv2.MORPH_CLOSE, cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (13, 13))
+    )
+    # Remove any dark upper-lash pixels that got bridged by MORPH_CLOSE
+    eye_aperture = np.where(is_dark_lash, 0, eye_aperture).astype(np.uint8)
+
+    # Clean Telea inpaint of the iris hole + any dark iris-rim halo strictly using pure real sclera
     bgr = cv2.cvtColor(sub[..., :3], cv2.COLOR_RGB2BGR)
-    inpaint_hole = cv2.dilate(iris_mask, cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (5, 5)))
-    inpaint_hole = cv2.bitwise_and(inpaint_hole, eye_aperture)
-    repaired_bgr = cv2.inpaint(bgr, inpaint_hole, inpaintRadius=9, flags=cv2.INPAINT_TELEA)
+    iris_dil = cv2.dilate(iris_mask, cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (11, 11)))
+    dark_rim = ((eye_aperture > 0) & (luma < 195)).astype(np.uint8) * 255
+    inpaint_hole = cv2.bitwise_and(cv2.bitwise_or(iris_dil, dark_rim), eye_aperture)
+    pure_sclera = (eye_aperture > 0) & (inpaint_hole == 0) & (luma >= 200)
+    if np.any(pure_sclera):
+        sclera_med_bgr = np.median(bgr[pure_sclera], axis=0).astype(np.uint8)
+        clean_bgr = bgr.copy()
+        clean_bgr[(eye_aperture == 0) | (luma < 195)] = sclera_med_bgr
+    else:
+        clean_bgr = bgr
+    repaired_bgr = cv2.inpaint(clean_bgr, inpaint_hole, inpaintRadius=11, flags=cv2.INPAINT_TELEA)
     repaired_rgb = cv2.cvtColor(repaired_bgr, cv2.COLOR_BGR2RGB)
 
     gaze_patch = np.zeros((h, w, 4), dtype=np.uint8)
-    ap_soft = _feather_mask(eye_aperture, sigma=1.2)
+    ap_soft = _feather_mask(eye_aperture, sigma=1.3)
     gaze_patch[y0:y1, x0:x1, :3] = repaired_rgb
     gaze_patch[y0:y1, x0:x1, 3] = np.clip(np.round(ap_soft * 255.0), 0, 255).astype(np.uint8)
 
@@ -384,13 +481,13 @@ def _build_bindings_payload(
             },
             "head_xy_warp": {
                 "bounds": {"x": head_x, "y": head_y, "width": min(canvas_w - head_x, head_w), "height": min(canvas_h - head_y, head_h)},
-                "cols": 4,
-                "rows": 4,
-                "yaw_max_deg": 18.0,
-                "pitch_max_deg": 12.0,
-                "roll_max_deg": 15.0,
-                "yaw_shift_px": round(canvas_w * 0.032, 2),
-                "pitch_shift_px": round(canvas_h * 0.015, 2),
+                "cols": 8,
+                "rows": 8,
+                "yaw_max_deg": 26.0,
+                "pitch_max_deg": 20.0,
+                "roll_max_deg": 18.0,
+                "yaw_shift_px": round(canvas_w * 0.062, 2),
+                "pitch_shift_px": round(canvas_h * 0.030, 2),
             },
         },
         "physics": [
@@ -505,7 +602,7 @@ def _slice_cohesive_character(
     #    - Upper crown & bangs (y < jaw_refine_y): 100% untouched original pixels (ZERO crown cuts).
     #    - Lower face (y >= jaw_refine_y): refined strictly to real skin + artist jawline ink stroke
     #      so ZERO dark background-hair pixels cling to the outside of the cheeks/chin on Yaw!
-    head_poly = _polygon_mask(h, w, spts(raw_geom["head_poly"]))
+    head_poly = _smooth_polygon_mask(h, w, spts(raw_geom["head_poly"]))
     jaw_refine_y = sx(raw_geom["jaw_refine_y"])
 
     face_skin_u8 = np.where((head_poly > 0) & is_skin, 255, 0).astype(np.uint8)
@@ -534,13 +631,13 @@ def _slice_cohesive_character(
     head_mask = head_poly.copy()
     head_mask[jaw_refine_y:, :] = jaw_clean[jaw_refine_y:, :]
 
-    # Crisp 1px antialiased edge strictly along lower jawline; upper crown stays 100% solid
-    head_alpha_f = _feather_mask(head_mask, sigma=0.6)
+    # Clean 1.4px antialiased edge feathering strictly along lower jawline; upper crown stays 100% solid
+    head_alpha_f = _feather_mask(head_mask, sigma=1.4)
     head_alpha_f[:jaw_refine_y, :] = (head_poly[:jaw_refine_y, :] > 0).astype(np.float32)
 
-    # 2. SideHairL & SideHairR masks (contour-accurate sidelock strips)
-    side_l_poly = _polygon_mask(h, w, spts(raw_geom["sidelock_l_poly"]))
-    side_r_poly = _polygon_mask(h, w, spts(raw_geom["sidelock_r_poly"]))
+    # 2. SideHairL & SideHairR masks (smooth Catmull-Rom sidelock strips)
+    side_l_poly = _smooth_polygon_mask(h, w, spts(raw_geom["sidelock_l_poly"]))
+    side_r_poly = _smooth_polygon_mask(h, w, spts(raw_geom["sidelock_r_poly"]))
 
     # Restrict sidelocks to dark hair pixels so we never accidentally grab blazer/shirt/skin
     if raw_geom.get("strict_hair_only", False):
@@ -550,9 +647,9 @@ def _slice_cohesive_character(
         side_l_mask = np.where((side_l_poly > 0) & (neutral_rgba[..., 3] > 20), 255, 0).astype(np.uint8)
         side_r_mask = np.where((side_r_poly > 0) & (neutral_rgba[..., 3] > 20), 255, 0).astype(np.uint8)
 
-    # Smooth sidelock vertical fade-in at top temple root so they fuse invisibly with HeadUnified
+    # Smooth sidelock vertical fade-in at top temple root + 1.4px antialiased edges
     def _top_root_fade(mask_u8: np.ndarray, root_y: int, fade_h: int) -> np.ndarray:
-        f = _feather_mask(mask_u8, sigma=0.8)
+        f = _feather_mask(mask_u8, sigma=1.4)
         ys = np.arange(h, dtype=np.float32)[:, None]
         ramp = np.clip((ys - root_y) / max(1.0, float(fade_h)), 0.0, 1.0)
         return f * ramp
@@ -565,23 +662,27 @@ def _slice_cohesive_character(
     side_r_rgba = neutral_rgba.copy()
     side_r_rgba[..., 3] = np.clip(np.round(neutral_rgba[..., 3].astype(np.float32) * side_r_f), 0, 255).astype(np.uint8)
 
-    # 3. BodyTorso mask (shoulders, blazer/shirt, arms, collar, neck — extended seamlessly under chin)
-    body_poly = _polygon_mask(h, w, spts(raw_geom["body_poly"]))
+    # 3. BodyTorso mask (shoulders, blazer/shirt, arms, crisp collar intact ry >= 202)
+    body_poly = _smooth_polygon_mask(h, w, spts(raw_geom["body_poly"]))
     body_rgba = neutral_rgba.copy()
-    body_f = _feather_mask(body_poly, sigma=0.8)
+    body_f = _feather_mask(body_poly, sigma=1.4)
     body_rgba[..., 3] = np.clip(np.round(neutral_rgba[..., 3].astype(np.float32) * body_f), 0, 255).astype(np.uint8)
 
-    # Seamless Live2D neck bridge: extend neck cylinder smoothly upward behind the chin
-    # following the exact tapered neck profile with authentic chin-shadow gradient & soft feathered edges
+    # Inpaint torso cleanly behind both sidelocks so swaying sidelocks reveal clean blazer/shirt
+    both_sidelocks_u8 = np.maximum(side_l_mask, side_r_mask)
+    body_rgba = _inpaint_behind_strip(body_rgba, both_sidelocks_u8, body_poly > 0)
+
+    # 3b. Dedicated Live2D 3D Cylinder Neck layer (z=28, NeckRotation) + dynamic ChinShadow (z=32)
     neck_x0, neck_x1 = sx(raw_geom["neck_x0"]), sx(raw_geom["neck_x1"])
     neck_base_y = sx(raw_geom["neck_base_y"])
     neck_top_y = max(0, sx(raw_geom["neck_top_y"]))
+    chin_y = sx(raw_geom["chin_y"])
     neck_cx = 0.5 * (neck_x0 + neck_x1)
     neck_half_w = max(1.0, 0.5 * (neck_x1 - neck_x0))
 
     # Sample clean real neck horizontal RGB profile from exposed neck rows just above the collar
-    sample_y0 = np.clip(neck_base_y, 0, h - 1)
-    sample_y1 = np.clip(neck_base_y + max(2, sx(2)), sample_y0 + 1, h)
+    sample_y0 = np.clip(neck_base_y - max(3, sx(4)), 0, h - 1)
+    sample_y1 = np.clip(neck_base_y, sample_y0 + 1, h)
     neck_span_w = max(4, neck_x1 - neck_x0 + 1)
     neck_strip = neutral_rgba[sample_y0:sample_y1, neck_x0 : neck_x1 + 1]
     strip_skin = (
@@ -605,14 +706,15 @@ def _slice_cohesive_character(
     smooth_k = max(3, int(round(2.5 * scale)) | 1)
     neck_profile = cv2.GaussianBlur(neck_profile[None, :, :], (smooth_k, 1), smooth_k * 0.3)[0]
 
-    neck_ext = np.zeros((h, w, 4), dtype=np.uint8)
-    edge_fade_px = max(4.0, 2.0 * scale)
-    top_dome_h = max(4.0, 6.0 * scale)
-    ext_y_end = min(h, neck_base_y + max(3, sx(3)))
+    # Build clean tapered rounded neck cylinder from collar (neck_base_y) upward behind chin (neck_top_y)
+    neck_rgba = np.zeros((h, w, 4), dtype=np.uint8)
+    edge_fade_px = max(4.0, 2.2 * scale)
+    top_dome_h = max(4.0, 6.5 * scale)
+    ext_y_end = min(h, neck_base_y + max(2, sx(2)))
     ext_span = max(1.0, float(neck_base_y - neck_top_y))
+    collar_blend_y0 = max(neck_top_y, min(neck_base_y - sx(2), chin_y + sx(4)))
     for y in range(neck_top_y, ext_y_end):
         t_up = float(np.clip((neck_base_y - y) / ext_span, 0.0, 1.0))
-        # Gently taper neck cylinder upward and round off the top dome smoothly
         cur_half_w = neck_half_w * (1.0 - 0.14 * (t_up ** 1.2))
         y_from_top = float(y - neck_top_y)
         top_a = 1.0
@@ -624,10 +726,13 @@ def _slice_cohesive_character(
             continue
         x_start = max(0, int(np.floor(neck_cx - cur_half_w)))
         x_end = min(w, int(np.ceil(neck_cx + cur_half_w)) + 1)
-        # Authentic subtle chin-shadow vertical gradient darkening slightly behind the chin
-        shade = 1.0 - 0.055 * float(np.sin(t_up * np.pi * 0.85))
+        # Authentic warm vertical neck shading darkening subtly behind the chin
+        shade = 1.0 - 0.06 * float(np.sin(t_up * np.pi * 0.85))
+        # Soft bottom taper near the collar V-opening so crisp white shirt collar on BodyTorso stays 100% visible
+        bot_a = 1.0
+        if y >= collar_blend_y0:
+            bot_a = float(np.clip((ext_y_end - y) / max(1.0, float(ext_y_end - collar_blend_y0)), 0.0, 1.0))
         for x in range(x_start, x_end):
-            # Map x smoothly into sampled neck_profile coordinates
             norm_x = ((x - (neck_cx - cur_half_w)) / max(1.0, 2.0 * cur_half_w)) * (neck_span_w - 1)
             idx0 = int(np.clip(np.floor(norm_x), 0, neck_span_w - 1))
             idx1 = min(neck_span_w - 1, idx0 + 1)
@@ -635,26 +740,92 @@ def _slice_cohesive_character(
             col_rgb = (neck_profile[idx0] * (1.0 - frac) + neck_profile[idx1] * frac) * shade
             dist_from_edge = cur_half_w - abs(x - neck_cx)
             edge_a = float(np.clip(dist_from_edge / edge_fade_px, 0.0, 1.0))
-            alpha_f = edge_a * top_a
+            alpha_f = edge_a * top_a * bot_a
             if alpha_f > 0.005:
-                neck_ext[y, x, :3] = np.clip(np.round(col_rgb), 0, 255).astype(np.uint8)
-                neck_ext[y, x, 3] = int(round(alpha_f * 255.0))
+                neck_rgba[y, x, :3] = np.clip(np.round(col_rgb), 0, 255).astype(np.uint8)
+                neck_rgba[y, x, 3] = int(round(alpha_f * 255.0))
 
-    # Composite neck_ext UNDER existing body_rgba so original collar & exposed neck pixels are 100% untouched
-    fg_a = body_rgba[..., 3:4].astype(np.float32) / 255.0
-    ext_a = neck_ext[..., 3:4].astype(np.float32) / 255.0
-    out_a = fg_a + ext_a * (1.0 - fg_a)
-    safe_out_a = np.where(out_a > 1e-5, out_a, 1.0)
-    body_rgba[..., :3] = np.clip(
-        np.round((body_rgba[..., :3].astype(np.float32) * fg_a + neck_ext[..., :3].astype(np.float32) * ext_a * (1.0 - fg_a)) / safe_out_a),
+    # Overlay real untouched artist neck skin pixels strictly BELOW the chin-tip outline (ry >= chin_y + 3)
+    # so neutral matches 100% while Yaw/Pitch reveal completely smooth neck skin with zero baked chin-tip line
+    exposed_neck_zone = (
+        is_skin
+        & (np.arange(h)[:, None] >= chin_y + sx(3))
+        & (np.arange(h)[:, None] <= ext_y_end)
+        & (np.arange(w)[None, :] >= neck_x0)
+        & (np.arange(w)[None, :] <= neck_x1)
+    )
+    exposed_f = _feather_mask(exposed_neck_zone.astype(np.uint8) * 255, sigma=2.5)
+    neck_a_f = neck_rgba[..., 3].astype(np.float32) / 255.0
+    blend_exp = np.clip(exposed_f, 0.0, 1.0)[..., None]
+    neck_rgba[..., :3] = np.clip(
+        np.round(
+            neck_rgba[..., :3].astype(np.float32) * (1.0 - blend_exp)
+            + neutral_rgba[..., :3].astype(np.float32) * blend_exp
+        ),
         0,
         255,
     ).astype(np.uint8)
-    body_rgba[..., 3] = np.clip(np.round(out_a[..., 0] * 255.0), 0, 255).astype(np.uint8)
+    neck_rgba[..., 3] = np.clip(np.round(np.maximum(neck_a_f, exposed_f) * 255.0), 0, 255).astype(np.uint8)
 
-    # Inpaint torso cleanly behind both sidelocks so swaying sidelocks reveal clean blazer/shirt
-    both_sidelocks_u8 = np.maximum(side_l_mask, side_r_mask)
-    body_rgba = _inpaint_behind_strip(body_rgba, both_sidelocks_u8, body_poly > 0)
+    # Mask out any collar/cloth pixels on Neck below chin_y so BodyTorso's crisp white collar is NEVER occluded
+    non_skin_collar = (~is_skin) & (body_poly > 0) & (np.arange(h)[:, None] >= chin_y)
+    collar_cut = 1.0 - _feather_mask(non_skin_collar.astype(np.uint8) * 255, sigma=1.2)
+    neck_rgba[..., 3] = np.clip(
+        np.round(neck_rgba[..., 3].astype(np.float32) * collar_cut), 0, 255
+    ).astype(np.uint8)
+
+    # Dynamic ChinShadow (z=32, default_opacity=0.0): soft warm artist-palette crescent cast shadow
+    # sampled strictly from Kazusa's real under-chin shadow pixel hue in neutral.png
+    sy0 = max(0, chin_y - sx(2))
+    sy1 = min(h, chin_y + sx(5))
+    sx0 = max(0, neck_x0 + sx(4))
+    sx1 = min(w, neck_x1 - sx(4))
+    shadow_roi = neutral_rgba[sy0:sy1, sx0:sx1]
+    shadow_skin = (
+        (shadow_roi[..., 3] > 200)
+        & (shadow_roi[..., 0] > 160)
+        & (shadow_roi[..., 1] > 120)
+        & (shadow_roi[..., 2] > 95)
+        & ((shadow_roi[..., 0].astype(np.int16) - shadow_roi[..., 2].astype(np.int16)) > 10)
+    )
+    if np.any(shadow_skin):
+        cand_rgb = shadow_roi[shadow_skin, :3].astype(np.float32)
+        cand_luma = 0.299 * cand_rgb[:, 0] + 0.587 * cand_rgb[:, 1] + 0.114 * cand_rgb[:, 2]
+        thresh = float(np.percentile(cand_luma, 20))
+        dark_skin = cand_rgb[cand_luma <= thresh]
+        base_shadow_rgb = np.median(dark_skin, axis=0) if len(dark_skin) > 0 else np.median(cand_rgb, axis=0)
+    else:
+        base_shadow_rgb = fallback_neck_rgb * np.array([0.84, 0.76, 0.72], dtype=np.float32)
+    # Deepen slightly within the warm under-chin hue so dynamic fade (0 -> 0.42) reads clearly as 3D depth
+    chin_shadow_rgb = np.clip(base_shadow_rgb * np.array([0.86, 0.80, 0.78], dtype=np.float32), 0, 255).astype(np.uint8)
+
+    crescent_u8 = np.zeros((h, w), dtype=np.uint8)
+    shadow_cy = int(round(chin_y + sx(2)))
+    shadow_rx = max(6, int(round(neck_half_w * 0.94)))
+    shadow_ry = max(6, int(round(ext_span * 0.30)))
+    cv2.ellipse(crescent_u8, (int(round(neck_cx)), shadow_cy), (shadow_rx, shadow_ry), 0, 0, 360, 255, -1)
+    # Gently carve the upper inner curve so it reads as an organic soft crescent under the chin
+    carve_u8 = np.zeros((h, w), dtype=np.uint8)
+    cv2.ellipse(
+        carve_u8,
+        (int(round(neck_cx)), int(round(chin_y - sx(4)))),
+        (int(round(shadow_rx * 0.88)), int(round(shadow_ry * 0.72))),
+        0,
+        0,
+        360,
+        255,
+        -1,
+    )
+    crescent_f = _feather_mask(crescent_u8, sigma=max(3.5, 2.2 * scale))
+    carve_f = _feather_mask(carve_u8, sigma=max(2.5, 1.6 * scale))
+    neck_mask_f = neck_rgba[..., 3].astype(np.float32) / 255.0
+    shadow_alpha_f = np.clip(crescent_f * (1.0 - 0.35 * carve_f) * neck_mask_f, 0.0, 1.0)
+
+    chin_shadow_rgba = np.zeros((h, w, 4), dtype=np.uint8)
+    chin_shadow_rgba[..., 0] = chin_shadow_rgb[0]
+    chin_shadow_rgba[..., 1] = chin_shadow_rgb[1]
+    chin_shadow_rgba[..., 2] = chin_shadow_rgb[2]
+    chin_shadow_rgba[..., 3] = np.clip(np.round(shadow_alpha_f * 255.0), 0, 255).astype(np.uint8)
 
     # 4. BackHair: 100% real upscaled back-hair pixels on top of an organic, crown-tapered dark-navy
     #    interior under-fill with ZERO rectangular corners sticking outside bangs/crown/shoulders!
@@ -663,7 +834,7 @@ def _slice_cohesive_character(
     hair_span_y1 = sx(raw_geom["back_hair_fill_y1"])
 
     # Upper zone (crown_split_y..jaw_refine_y): deeply eroded (>= 28px) AND shaped as a smooth
-    # elliptical dome inside the head silhouette so it NEVER pokes out behind bangs on Yaw ±25°!
+    # elliptical dome inside the head silhouette so it NEVER pokes out behind bangs on Yaw ±26°!
     erode_r_top = max(28, int(round(12.0 * scale)))
     erode_top_k = erode_r_top * 2 + 1
     eroded_top = cv2.erode(real_opaque, cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (erode_top_k, erode_top_k)))
@@ -714,6 +885,11 @@ def _slice_cohesive_character(
         & (~in_collar_interior)
         & ((ys_col >= sx(raw_geom["neck_hair_y1"])) | is_dark_hair)
     )
+    # Antialiased 1.4px feather on the interior cut boundary against body/head while keeping outer hair silhouette untouched
+    cut_keep_f = _feather_mask(
+        ((body_poly == 0) & (head_mask == 0) & (~in_collar_interior)).astype(np.uint8) * 255,
+        sigma=1.4,
+    )
 
     bh_out = np.zeros((h, w, 4), dtype=np.uint8)
     # Paint soft-edged dark-navy under-fill first
@@ -723,7 +899,8 @@ def _slice_cohesive_character(
     bh_out[..., 3] = np.clip(np.round(underfill_f * 255.0), 0, 255).astype(np.uint8)
 
     # Alpha-composite real glossy upscaled back hair ON TOP
-    rb_a = np.where(real_back_hair, neutral_rgba[..., 3].astype(np.float32) / 255.0, 0.0)[..., None]
+    rb_valid = (neutral_rgba[..., 3] > 0) & (~is_skin) & ((ys_col >= sx(raw_geom["neck_hair_y1"])) | is_dark_hair)
+    rb_a = np.where(rb_valid, (neutral_rgba[..., 3].astype(np.float32) / 255.0) * cut_keep_f, 0.0)[..., None]
     uf_a = bh_out[..., 3:4].astype(np.float32) / 255.0
     bh_a = rb_a + uf_a * (1.0 - rb_a)
     safe_bh_a = np.where(bh_a > 1e-5, bh_a, 1.0)
@@ -792,6 +969,8 @@ def _slice_cohesive_character(
 
     add_part("BackHair", back_hair_rgba, "Hair", "BodyWarp", "back_hair", 10, head_center, (10, 14), -0.45, physics_param="ParamHairBack")
     add_part("BodyTorso", body_rgba, "Body", "BodyWarp", "body_torso", 20, body_pivot, (8, 12), 0.0)
+    add_part("Neck", neck_rgba, "Body", "NeckRotation", "neck", 28, neck_pivot, (8, 10), 0.04)
+    add_part("ChinShadow", chin_shadow_rgba, "Body", "NeckRotation", "chin_shadow", 32, neck_pivot, (6, 6), 0.06, default_opacity=0.0)
     add_part("HeadUnified", head_rgba, "Head", "HeadXYWarp", "head_unified", 40, head_center, (12, 12), 0.12)
     add_part(
         "SideHairL",
@@ -904,10 +1083,10 @@ KAZUSA_452x720_GEOM: Dict[str, Any] = {
     "sidelock_l_pivot": (162, 128),
     "sidelock_r_pivot": (305, 128),
     "jaw_refine_y": 156,
-    "neck_x0": 210,
-    "neck_x1": 256,
-    "neck_base_y": 210,
-    "neck_top_y": 175,
+    "neck_x0": 209,
+    "neck_x1": 257,
+    "neck_base_y": 214,
+    "neck_top_y": 168,
     "collar_top_y": 201,
     "chin_y": 207,
     "back_hair_fill_y0": 60,
@@ -953,10 +1132,10 @@ SHIRT_250x398_GEOM: Dict[str, Any] = {
     "sidelock_l_pivot": (90, 74),
     "sidelock_r_pivot": (170, 74),
     "jaw_refine_y": 86,
-    "neck_x0": 116,
-    "neck_x1": 139,
-    "neck_base_y": 117,
-    "neck_top_y": 98,
+    "neck_x0": 115,
+    "neck_x1": 140,
+    "neck_base_y": 119,
+    "neck_top_y": 92,
     "chin_y": 115,
     "back_hair_fill_y0": 34,
     "back_hair_dome_rx": 36,
@@ -1039,7 +1218,7 @@ def run_mode_psd(
             parts.append(
                 _make_part_entry(
                     final_id, group, parent, role, z + count, bbox, pivot, (10, 10), depth_z,
-                    default_opacity=0.0 if role in ("blink_l", "blink_r", "mouth_overlay") else 1.0,
+                    default_opacity=0.0 if role in ("blink_l", "blink_r", "mouth_overlay", "chin_shadow") else 1.0,
                 )
             )
 

@@ -91,6 +91,122 @@ function smoothstep(edge0: number, edge1: number, x: number): number {
   return t * t * (3 - 2 * t);
 }
 
+/** 2.2x wider expressive iris gaze ratios relative to canvas width (~30px X, ~20px Y on 1356w). */
+export const GAZE_SHIFT_RATIO_X = 0.022;
+export const GAZE_SHIFT_RATIO_Y = 0.015;
+
+export interface HeadFacialMicroDeformOptions {
+  canvasWidth: number;
+  canvasHeight: number;
+  eyeL: { x: number; y: number };
+  eyeR: { x: number; y: number };
+  eyeX: number;
+  eyeY: number;
+  browLY: number;
+  browRY: number;
+  eyeSmile: number;
+  expression: Rig25DPose['expression'];
+}
+
+/**
+ * Localized smooth Gaussian facial micro-deformations inside `HeadUnified`:
+ *  1. Dynamic Eyebrow Mobility (`ParamBrowLY / ParamBrowRY` + expression worried/surprised shaping).
+ *  2. Live2D Eye-Smile lower eyelid crescent lift (`gentle_smile` / `blush`).
+ *  3. Subtle Eye-Socket micro-follow tracking strong iris gaze.
+ *
+ * Zero-Destruction Neutral Guarantee:
+ *   When `eyeX=0, eyeY=0, browLY=0, browRY=0, eyeSmile=0, expression='calm'`,
+ *   returns exact `(vx, vy)` with identically `0.0` displacement.
+ */
+export function evaluateHeadFacialMicroDeform(
+  vx: number,
+  vy: number,
+  opts: HeadFacialMicroDeformOptions,
+): { x: number; y: number } {
+  const gazeMag = Math.hypot(opts.eyeX, opts.eyeY);
+  const hasBrow =
+    Math.abs(opts.browLY) > 1e-4 ||
+    Math.abs(opts.browRY) > 1e-4 ||
+    opts.expression === 'melancholic';
+  const hasEyeSmile = opts.eyeSmile > 1e-4;
+  const hasGaze = gazeMag > 0.015;
+
+  if (!hasBrow && !hasEyeSmile && !hasGaze) {
+    return { x: vx, y: vy };
+  }
+
+  let outX = vx;
+  let outY = vy;
+  const cw = opts.canvasWidth;
+  const ch = opts.canvasHeight;
+
+  // 1. Dynamic Eyebrow Mobility (strictly localized over left & right eyebrow zones ~84px above eyes on 2160p)
+  if (hasBrow) {
+    const browOffsetY = ch * 0.039;
+    const sigmaX = cw * 0.046;
+    const sigmaY = ch * 0.015;
+    const sadWeight = opts.expression === 'melancholic' ? 1.0 : 0.0;
+
+    const applyBrow = (eye: { x: number; y: number }, browParam: number, innerSign: number): void => {
+      const bx = eye.x;
+      const by = eye.y - browOffsetY;
+      const dx = vx - bx;
+      const dy = vy - by;
+      const distSq = (dx * dx) / (sigmaX * sigmaX) + (dy * dy) / (sigmaY * sigmaY);
+      if (distSq > 7.5) return;
+      const w = Math.exp(-0.5 * distSq);
+      // Vertical brow lift (-Y = up, +Y = down)
+      outY -= browParam * ch * 0.011 * w;
+      // Classic VN melancholic worried brow: inner brow tilts UP (-Y), outer brow tilts DOWN (+Y)
+      if (sadWeight > 0) {
+        const tilt = clamp((dx * innerSign) / sigmaX, -1, 1);
+        outY -= tilt * ch * 0.0062 * sadWeight * w;
+      }
+    };
+
+    applyBrow(opts.eyeL, opts.browLY, 1);
+    applyBrow(opts.eyeR, opts.browRY, -1);
+  }
+
+  // 2. Live2D Eye-Smile Deformation (warm crescent lift on lower eyelid curve)
+  if (hasEyeSmile) {
+    const lowerOffsetY = ch * 0.015;
+    const sigmaX = cw * 0.036;
+    const sigmaY = ch * 0.011;
+    const applyEyeSmile = (eye: { x: number; y: number }): void => {
+      const dx = vx - eye.x;
+      const dy = vy - (eye.y + lowerOffsetY);
+      const distSq = (dx * dx) / (sigmaX * sigmaX) + (dy * dy) / (sigmaY * sigmaY);
+      if (distSq > 7.5) return;
+      const w = Math.exp(-0.5 * distSq);
+      outY -= opts.eyeSmile * ch * 0.0044 * w;
+    };
+    applyEyeSmile(opts.eyeL);
+    applyEyeSmile(opts.eyeR);
+  }
+
+  // 3. Subtle Eye-Socket Micro-Follow on strong gaze
+  if (hasGaze) {
+    const sigmaX = cw * 0.052;
+    const sigmaY = ch * 0.026;
+    const shiftX = opts.eyeX * cw * GAZE_SHIFT_RATIO_X * 0.18;
+    const shiftY = -opts.eyeY * cw * GAZE_SHIFT_RATIO_Y * 0.18;
+    const applySocket = (eye: { x: number; y: number }): void => {
+      const dx = vx - eye.x;
+      const dy = vy - eye.y;
+      const distSq = (dx * dx) / (sigmaX * sigmaX) + (dy * dy) / (sigmaY * sigmaY);
+      if (distSq > 7.5) return;
+      const w = Math.exp(-0.5 * distSq);
+      outX += shiftX * w;
+      outY += shiftY * w;
+    };
+    applySocket(opts.eyeL);
+    applySocket(opts.eyeR);
+  }
+
+  return { x: outX, y: outY };
+}
+
 function createGridBuffers(bbox: { x: number; y: number; width: number; height: number }, cols: number, rows: number): GridBuffers {
   const c = Math.max(2, cols);
   const r = Math.max(2, rows);
@@ -279,8 +395,13 @@ export class Rig25DStage {
             : `${baseUrl}/${part.file}`;
         const tex = (await Assets.load(url)) as Texture;
         if (tex.source) {
-          tex.source.autoGenerateMipmaps = false;
+          tex.source.autoGenerateMipmaps = true;
           tex.source.scaleMode = 'linear';
+          tex.source.mipmapFilter = 'linear';
+          tex.source.maxAnisotropy = 4;
+          if (typeof tex.source.updateMipmaps === 'function') {
+            tex.source.updateMipmaps();
+          }
         }
         loadedTextures.set(part.id, tex);
         this.ownedTextures.push(tex);
@@ -663,23 +784,62 @@ export class Rig25DStage {
     const eyeX = params.ParamEyeBallX;
     const eyeY = params.ParamEyeBallY;
     const gazeMag = Math.hypot(eyeX, eyeY);
-    const bounceActive =
-      Math.abs(eyeBounce.irisScaleL - 1.0) > 1e-4 || Math.abs(eyeBounce.irisScaleR - 1.0) > 1e-4;
-    const gazeActive = gazeMag > 0.02 || bounceActive;
-    const gazeAlpha = gazeActive
-      ? clamp(Math.max((gazeMag - 0.02) / 0.14, bounceActive ? 0.85 : 0), 0, 1)
-      : 0;
-
-    const mouthOpen = params.ParamMouthOpenY;
     const expr = this.effectivePose.expression;
     const vowel = this.effectivePose.vowel;
+    const mouthOpen = params.ParamMouthOpenY;
+
+    // Expression-responsive iris scale (strictly 1.0 at calm neutral)
+    let exprIrisScale = 1.0;
+    if (expr === 'surprised') exprIrisScale = 0.94;
+    else if (expr === 'gentle_smile') exprIrisScale = 1.03;
+    else if (expr === 'blush') exprIrisScale = 1.025;
+    const exprIrisActive = Math.abs(exprIrisScale - 1.0) > 1e-4;
+
+    // Warm Live2D eye-smile factor (strictly 0.0 at calm neutral)
+    const eyeSmileBase =
+      expr === 'gentle_smile' ? 1.0 : expr === 'blush' ? 0.65 : 0.0;
+    const eyeSmile = eyeSmileBase * (1 - Math.max(blinkL, blinkR));
+
+    const bounceActive =
+      Math.abs(eyeBounce.irisScaleL - 1.0) > 1e-4 || Math.abs(eyeBounce.irisScaleR - 1.0) > 1e-4;
+    const gazeAlphaBase =
+      gazeMag > 0.015 || bounceActive || exprIrisActive
+        ? clamp(
+            Math.max(
+              gazeMag > 0.015 ? (gazeMag - 0.015) / 0.12 : 0,
+              bounceActive || exprIrisActive ? 0.9 : 0,
+            ),
+            0,
+            1,
+          )
+        : 0;
 
     const canvasW = this.bindings.canvas_size.width;
-    const gazeShiftMaxX = canvasW * 0.011;
-    const gazeShiftMaxY = canvasW * 0.008;
-    const yawNorm = clamp(params.ParamAngleX / (this.bindings.deformer_tree.head_xy_warp.yaw_max_deg || 18), -1, 1);
-    const rollNorm = clamp(params.ParamAngleZ / (this.bindings.deformer_tree.head_xy_warp.roll_max_deg || 15), -1, 1);
+    const canvasH = this.bindings.canvas_size.height;
+    const gazeShiftMaxX = canvasW * GAZE_SHIFT_RATIO_X;
+    const gazeShiftMaxY = canvasW * GAZE_SHIFT_RATIO_Y;
+
+    const headCfg = this.bindings.deformer_tree.head_xy_warp;
+    const yawNorm = clamp(params.ParamAngleX / (headCfg.yaw_max_deg || 26), -1, 1);
+    const pitchNorm = clamp(params.ParamAngleY / (headCfg.pitch_max_deg || 20), -1, 1);
+    const rollNorm = clamp(params.ParamAngleZ / (headCfg.roll_max_deg || 18), -1, 1);
     const chinY = this.deformerTree.getChinY();
+    const hairBounceY = this.physicsEngine?.getHairBounceY() ?? 0;
+
+    const eyeL = this.bindings.landmarks?.eye_l ?? { x: canvasW * 0.44, y: canvasH * 0.18 };
+    const eyeR = this.bindings.landmarks?.eye_r ?? { x: canvasW * 0.60, y: canvasH * 0.18 };
+    const headMicroOpts: HeadFacialMicroDeformOptions = {
+      canvasWidth: canvasW,
+      canvasHeight: canvasH,
+      eyeL,
+      eyeR,
+      eyeX,
+      eyeY,
+      browLY: params.ParamBrowLY,
+      browRY: params.ParamBrowRY,
+      eyeSmile,
+      expression: expr,
+    };
 
     for (const part of this.runtimeParts) {
       const { def, buffers } = part;
@@ -687,18 +847,21 @@ export class Rig25DStage {
 
       // 1. Determine overlay visibility & opacity (strictly 0.0 at neutral for all overlays!)
       let targetAlpha = def.default_opacity;
-      if (role === 'eye_gaze_patch_l') {
-        targetAlpha = gazeAlpha * (1 - clamp(blinkL * 1.6, 0, 1));
-      } else if (role === 'eye_gaze_patch_r') {
-        targetAlpha = gazeAlpha * (1 - clamp(blinkR * 1.6, 0, 1));
-      } else if (role === 'iris_l') {
-        targetAlpha = gazeAlpha * (1 - clamp(blinkL * 1.6, 0, 1));
-      } else if (role === 'iris_r') {
-        targetAlpha = gazeAlpha * (1 - clamp(blinkR * 1.6, 0, 1));
+      if (role === 'eye_gaze_patch_l' || role === 'iris_l') {
+        const partialBlink = blinkL > 0.02 && blinkL < 0.85 ? smoothstep(0.02, 0.24, blinkL) : 0;
+        const activeAlpha = Math.max(gazeAlphaBase, partialBlink);
+        targetAlpha = activeAlpha * (1 - smoothstep(0.58, 0.90, blinkL));
+      } else if (role === 'eye_gaze_patch_r' || role === 'iris_r') {
+        const partialBlink = blinkR > 0.02 && blinkR < 0.85 ? smoothstep(0.02, 0.24, blinkR) : 0;
+        const activeAlpha = Math.max(gazeAlphaBase, partialBlink);
+        targetAlpha = activeAlpha * (1 - smoothstep(0.58, 0.90, blinkR));
       } else if (role === 'blink_l') {
-        targetAlpha = blinkL <= 0.02 ? 0 : clamp((blinkL - 0.02) / 0.55, 0, 1);
+        targetAlpha = blinkL <= 0.02 ? 0 : clamp((blinkL - 0.02) / 0.52, 0, 1);
       } else if (role === 'blink_r') {
-        targetAlpha = blinkR <= 0.02 ? 0 : clamp((blinkR - 0.02) / 0.55, 0, 1);
+        targetAlpha = blinkR <= 0.02 ? 0 : clamp((blinkR - 0.02) / 0.52, 0, 1);
+      } else if (role === 'chin_shadow') {
+        const headMotionMag = Math.abs(yawNorm) + Math.abs(pitchNorm);
+        targetAlpha = headMotionMag <= 0.02 ? 0 : clamp((headMotionMag - 0.02) * 0.36, 0, 0.40);
       } else if (role === 'mouth_overlay') {
         targetAlpha = mouthOpen <= 0.04 ? 0 : clamp((mouthOpen - 0.04) / 0.35, 0, 1);
       } else if (role === 'smile_overlay') {
@@ -730,7 +893,7 @@ export class Rig25DStage {
       const chain = def.physics_param ? this.physicsEngine?.getChain(def.physics_param) : undefined;
       const hairParamVal = def.physics_param ? (params[def.physics_param as keyof typeof params] ?? 0) : 0;
       const hasPhysicsBend = Boolean(chain && Math.abs(hairParamVal) > 1e-5);
-      const maxBendPx = role === 'back_hair' ? canvasW * 0.032 : canvasW * 0.036;
+      const maxBendPx = role === 'back_hair' ? canvasW * 0.036 : canvasW * 0.042;
       const isSideHair = role === 'side_hair_l' || role === 'side_hair_r';
       const isBackHair = role === 'back_hair';
 
@@ -749,28 +912,80 @@ export class Rig25DStage {
       const pivX = def.pivot.x;
       const pivY = def.pivot.y;
       const irisScale =
-        role === 'iris_l' ? eyeBounce.irisScaleL : role === 'iris_r' ? eyeBounce.irisScaleR : 1.0;
+        role === 'iris_l'
+          ? eyeBounce.irisScaleL * exprIrisScale
+          : role === 'iris_r'
+            ? eyeBounce.irisScaleR * exprIrisScale
+            : 1.0;
 
       for (let i = 0; i < vCount; i++) {
         let vx = base[i * 2];
         let vy = base[i * 2 + 1];
+        const uCoord = uvs[i * 2];
         const vCoord = uvs[i * 2 + 1];
 
-        // Iris gaze translation + post-blink Live2D micro-bounce scale inside sclera mask
+        // Localized eyebrow mobility, Live2D eye-smile, and eye-socket gaze micro-follow on HeadUnified
+        if (role === 'head_unified') {
+          const micro = evaluateHeadFacialMicroDeform(vx, vy, headMicroOpts);
+          vx = micro.x;
+          vy = micro.y;
+        }
+
+        // Physical eyelid closing + Live2D eye-smile crescent lift on EyeGazePatchL/R
+        if (role === 'eye_gaze_patch_l' || role === 'eye_gaze_patch_r') {
+          const b = role === 'eye_gaze_patch_l' ? blinkL : blinkR;
+          if (b > 0.01) {
+            const lidY = def.bbox.y + def.bbox.height * 0.74;
+            const closeT = smoothstep(0.0, 0.85, b);
+            const upperLidW = 1 - smoothstep(0.55, 0.96, vCoord);
+            vy = lerp(vy, lidY + (vy - lidY) * 0.16, closeT * upperLidW);
+          }
+          if (eyeSmile > 1e-4 && vCoord > 0.52) {
+            const arch = Math.cos((uCoord - 0.5) * Math.PI);
+            const lowerW = smoothstep(0.52, 0.88, vCoord);
+            vy -= eyeSmile * def.bbox.height * 0.12 * arch * lowerW;
+          }
+          if (gazeMag > 0.015) {
+            vx += eyeX * gazeShiftMaxX * 0.14;
+            vy -= eyeY * gazeShiftMaxY * 0.14;
+          }
+        }
+
+        // Expressive 2.2x iris gaze + sparkle/expression scale + physical blink follow inside AlphaMask
         if (role === 'iris_l' || role === 'iris_r') {
+          const b = role === 'iris_l' ? blinkL : blinkR;
           if (Math.abs(irisScale - 1.0) > 1e-4) {
             vx = pivX + (vx - pivX) * irisScale;
             vy = pivY + (vy - pivY) * irisScale;
           }
           vx += eyeX * gazeShiftMaxX;
           vy -= eyeY * gazeShiftMaxY;
+          if (b > 0.01) {
+            const lidY = def.bbox.y + def.bbox.height * 0.74;
+            const closeT = smoothstep(0.0, 0.85, b);
+            vy = lerp(vy, lidY + (vy - lidY) * 0.25, closeT * 0.65);
+          }
+          if (eyeSmile > 1e-4) {
+            vy -= eyeSmile * def.bbox.height * 0.045;
+          }
         }
 
-        // Smooth lid-pinch during partial blink transition
+        // Physical curved eyelid closing on BlinkOverlayL/R (strictly inside eye socket, never over bangs!)
         if ((role === 'blink_l' || role === 'blink_r') && targetAlpha > 0.01) {
           const b = role === 'blink_l' ? blinkL : blinkR;
+          const openProgress = 1 - b;
+          const arch = Math.cos((uCoord - 0.5) * Math.PI);
+          const lidPin = smoothstep(0.15, 0.55, vCoord);
+          // Squeeze strictly inward toward eye center (pulls top edge away from bangs, exact 1.0 at b = 1.0)
           const squeeze = lerp(0.86, 1.0, b);
           vy = pivY + (vy - pivY) * squeeze;
+          vy += openProgress * def.bbox.height * 0.05 * arch * lidPin;
+        }
+
+        // ChinShadow slides across the neck cylinder under the chin on Yaw/Pitch
+        if (role === 'chin_shadow' && targetAlpha > 0.002) {
+          vx += yawNorm * headCfg.yaw_shift_px * 0.32;
+          vy += -pitchNorm * headCfg.pitch_shift_px * 0.18 + Math.abs(yawNorm) * 4.0;
         }
 
         // Vowel mouth shaping around mouth pivot
@@ -781,13 +996,12 @@ export class Rig25DStage {
 
         // Temple-anchored SideHairL/R:
         //  - Roots (v = 0..0.15) pinned 100% to HeadXYWarp at temple with subtle near/far perspective X-shift
-        //  - Lower strand (v > 0.15) smoothly transitions into curved pendulum swing + gentle vertical gravity droop
+        //  - Lower strand (v > 0.15) smoothly transitions into curved pendulum swing + augmented hair bounce
         if (isSideHair) {
           const rootAnchor = 1 - smoothstep(0.15, 0.36, vCoord);
           if (Math.abs(yawNorm) > 1e-5) {
-            // Far sidelock tucks gently inward toward cheek; near sidelock stays open
             const sideSign = role === 'side_hair_l' ? -1 : 1;
-            const farTuck = sideSign * yawNorm > 0 ? -sideSign * Math.abs(yawNorm) * 4.5 : sideSign * Math.abs(yawNorm) * 1.8;
+            const farTuck = sideSign * yawNorm > 0 ? -sideSign * Math.abs(yawNorm) * 5.2 : sideSign * Math.abs(yawNorm) * 2.2;
             vx += farTuck * (0.45 + 0.55 * rootAnchor);
           }
           if (vCoord > 0.15) {
@@ -798,8 +1012,10 @@ export class Rig25DStage {
               vx += bend * maxBendPx;
               vy += Math.abs(bend) * maxBendPx * 0.10 * strandT;
             }
+            if (Math.abs(hairBounceY) > 1e-4) {
+              vy += hairBounceY * canvasH * 0.0045 * swayWeight * strandT;
+            }
             if (Math.abs(rollNorm) > 1e-5) {
-              // Subtle vertical gravity droop on head tilt
               vy += Math.abs(rollNorm) * canvasW * 0.004 * swayWeight * strandT;
             }
           }
@@ -811,11 +1027,20 @@ export class Rig25DStage {
             const bend = chain.sampleBend(vCoord) * crownMask;
             vx += bend * maxBendPx;
             vy += Math.abs(bend) * maxBendPx * 0.08 * vCoord * crownMask;
+            if (Math.abs(hairBounceY) > 1e-4) {
+              vy += hairBounceY * canvasH * 0.0038 * vCoord * crownMask;
+            }
           }
         }
 
         // Hierarchical Live2D Deformer Tree evaluation (exact identity at neutral!)
-        const warped = this.deformerTree.transformVertex(vx, vy, def.deformer_parent, def.depth_z);
+        const warped = this.deformerTree.transformVertex(
+          vx,
+          vy,
+          def.deformer_parent,
+          def.depth_z,
+          vCoord,
+        );
         out[i * 2] = warped.x;
         out[i * 2 + 1] = warped.y;
       }

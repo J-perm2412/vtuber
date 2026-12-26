@@ -40,13 +40,13 @@
         "width": 881,
         "height": 883
       },
-      "cols": 4,
-      "rows": 4,
-      "yaw_max_deg": 18.0,
-      "pitch_max_deg": 12.0,
-      "roll_max_deg": 15.0,
-      "yaw_shift_px": 43.39,
-      "pitch_shift_px": 32.4
+      "cols": 8,
+      "rows": 8,
+      "yaw_max_deg": 26.0,
+      "pitch_max_deg": 20.0,
+      "roll_max_deg": 18.0,
+      "yaw_shift_px": 84.07,
+      "pitch_shift_px": 64.8
     }
   },
   "physics": [
@@ -221,10 +221,10 @@
       "deformer_parent": "BodyWarp",
       "texture": "layers/BackHair.png",
       "bbox": {
-        "x": 150,
+        "x": 153,
         "y": 172,
-        "width": 1206,
-        "height": 1987
+        "width": 1203,
+        "height": 1902
       },
       "mesh_grid": {
         "cols": 10,
@@ -258,10 +258,10 @@
       "deformer_parent": "BodyWarp",
       "texture": "layers/BodyTorso.png",
       "bbox": {
-        "x": 168,
-        "y": 524,
-        "width": 1032,
-        "height": 1636
+        "x": 159,
+        "y": 598,
+        "width": 1044,
+        "height": 1562
       },
       "mesh_grid": {
         "cols": 8,
@@ -272,6 +272,80 @@
     },
     {
       "uuid": 102,
+      "name": "Neck",
+      "type": "Part",
+      "enabled": true,
+      "zsort": -28.0,
+      "transform": {
+        "trans": [
+          699.0,
+          618.0,
+          0.0
+        ],
+        "rot": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "scale": [
+          1.0,
+          1.0
+        ]
+      },
+      "deformer_parent": "NeckRotation",
+      "texture": "layers/Neck.png",
+      "bbox": {
+        "x": 627,
+        "y": 503,
+        "width": 145,
+        "height": 153
+      },
+      "mesh_grid": {
+        "cols": 8,
+        "rows": 10
+      },
+      "mask_by": null,
+      "physics_param": null
+    },
+    {
+      "uuid": 103,
+      "name": "ChinShadow",
+      "type": "Part",
+      "enabled": true,
+      "zsort": -32.0,
+      "transform": {
+        "trans": [
+          699.0,
+          618.0,
+          0.0
+        ],
+        "rot": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "scale": [
+          1.0,
+          1.0
+        ]
+      },
+      "deformer_parent": "NeckRotation",
+      "texture": "layers/ChinShadow.png",
+      "bbox": {
+        "x": 627,
+        "y": 572,
+        "width": 145,
+        "height": 84
+      },
+      "mesh_grid": {
+        "cols": 6,
+        "rows": 6
+      },
+      "mask_by": null,
+      "physics_param": null
+    },
+    {
+      "uuid": 104,
       "name": "HeadUnified",
       "type": "Part",
       "enabled": true,
@@ -295,10 +369,10 @@
       "deformer_parent": "HeadXYWarp",
       "texture": "layers/HeadUnified.png",
       "bbox": {
-        "x": 319,
+        "x": 321,
         "y": 0,
-        "width": 758,
-        "height": 631
+        "width": 753,
+        "height": 634
       },
       "mesh_grid": {
         "cols": 12,
@@ -308,7 +382,7 @@
       "physics_param": null
     },
     {
-      "uuid": 103,
+      "uuid": 105,
       "name": "SideHairL",
       "type": "Part",
       "enabled": true,
@@ -332,10 +406,10 @@
       "deformer_parent": "HeadXYWarp",
       "texture": "layers/SideHairL.png",
       "bbox": {
-        "x": 402,
-        "y": 357,
-        "width": 118,
-        "height": 1033
+        "x": 389,
+        "y": 353,
+        "width": 147,
+        "height": 1049
       },
       "mesh_grid": {
         "cols": 4,
@@ -345,7 +419,7 @@
       "physics_param": "ParamHairSideL"
     },
     {
-      "uuid": 104,
+      "uuid": 106,
       "name": "SideHairR",
       "type": "Part",
       "enabled": true,
@@ -369,10 +443,10 @@
       "deformer_parent": "HeadXYWarp",
       "texture": "layers/SideHairR.png",
       "bbox": {
-        "x": 885,
-        "y": 357,
-        "width": 103,
-        "height": 1051
+        "x": 869,
+        "y": 353,
+        "width": 132,
+        "height": 1069
       },
       "mesh_grid": {
         "cols": 4,
@@ -382,15 +456,15 @@
       "physics_param": "ParamHairSideR"
     },
     {
-      "uuid": 105,
+      "uuid": 107,
       "name": "EyeGazePatchL",
       "type": "Part",
       "enabled": true,
       "zsort": -50.0,
       "transform": {
         "trans": [
-          598.0,
-          390.0,
+          603.0,
+          411.0,
           0.0
         ],
         "rot": [
@@ -406,10 +480,10 @@
       "deformer_parent": "HeadXYWarp",
       "texture": "layers/EyeGazePatchL.png",
       "bbox": {
-        "x": 528,
-        "y": 351,
-        "width": 128,
-        "height": 103
+        "x": 526,
+        "y": 377,
+        "width": 143,
+        "height": 74
       },
       "mesh_grid": {
         "cols": 4,
@@ -419,15 +493,15 @@
       "physics_param": null
     },
     {
-      "uuid": 106,
+      "uuid": 108,
       "name": "EyeGazePatchR",
       "type": "Part",
       "enabled": true,
       "zsort": -51.0,
       "transform": {
         "trans": [
-          816.0,
-          397.0,
+          813.0,
+          414.0,
           0.0
         ],
         "rot": [
@@ -443,10 +517,10 @@
       "deformer_parent": "HeadXYWarp",
       "texture": "layers/EyeGazePatchR.png",
       "bbox": {
-        "x": 747,
-        "y": 351,
-        "width": 128,
-        "height": 103
+        "x": 736,
+        "y": 384,
+        "width": 152,
+        "height": 70
       },
       "mesh_grid": {
         "cols": 4,
@@ -456,15 +530,15 @@
       "physics_param": null
     },
     {
-      "uuid": 107,
+      "uuid": 109,
       "name": "IrisL",
       "type": "Part",
       "enabled": true,
       "zsort": -52.0,
       "transform": {
         "trans": [
-          598.0,
-          390.0,
+          603.0,
+          411.0,
           0.0
         ],
         "rot": [
@@ -480,10 +554,10 @@
       "deformer_parent": "HeadXYWarp",
       "texture": "layers/IrisL.png",
       "bbox": {
-        "x": 537,
-        "y": 351,
-        "width": 117,
-        "height": 95
+        "x": 564,
+        "y": 384,
+        "width": 79,
+        "height": 62
       },
       "mesh_grid": {
         "cols": 4,
@@ -493,15 +567,15 @@
       "physics_param": null
     },
     {
-      "uuid": 108,
+      "uuid": 110,
       "name": "IrisR",
       "type": "Part",
       "enabled": true,
       "zsort": -53.0,
       "transform": {
         "trans": [
-          816.0,
-          397.0,
+          813.0,
+          414.0,
           0.0
         ],
         "rot": [
@@ -517,10 +591,10 @@
       "deformer_parent": "HeadXYWarp",
       "texture": "layers/IrisR.png",
       "bbox": {
-        "x": 748,
-        "y": 351,
-        "width": 127,
-        "height": 103
+        "x": 772,
+        "y": 384,
+        "width": 83,
+        "height": 67
       },
       "mesh_grid": {
         "cols": 4,
@@ -530,7 +604,7 @@
       "physics_param": null
     },
     {
-      "uuid": 109,
+      "uuid": 111,
       "name": "BlushOverlay",
       "type": "Part",
       "enabled": true,
@@ -567,7 +641,7 @@
       "physics_param": null
     },
     {
-      "uuid": 110,
+      "uuid": 112,
       "name": "SurprisedOverlay",
       "type": "Part",
       "enabled": true,
@@ -604,7 +678,7 @@
       "physics_param": null
     },
     {
-      "uuid": 111,
+      "uuid": 113,
       "name": "SadOverlay",
       "type": "Part",
       "enabled": true,
@@ -641,15 +715,15 @@
       "physics_param": null
     },
     {
-      "uuid": 112,
+      "uuid": 114,
       "name": "BlinkOverlayL",
       "type": "Part",
       "enabled": true,
       "zsort": -60.0,
       "transform": {
         "trans": [
-          598.0,
-          390.0,
+          603.0,
+          411.0,
           0.0
         ],
         "rot": [
@@ -678,15 +752,15 @@
       "physics_param": null
     },
     {
-      "uuid": 113,
+      "uuid": 115,
       "name": "BlinkOverlayR",
       "type": "Part",
       "enabled": true,
       "zsort": -61.0,
       "transform": {
         "trans": [
-          816.0,
-          397.0,
+          813.0,
+          414.0,
           0.0
         ],
         "rot": [
@@ -715,7 +789,7 @@
       "physics_param": null
     },
     {
-      "uuid": 114,
+      "uuid": 116,
       "name": "MouthOverlay",
       "type": "Part",
       "enabled": true,
@@ -752,7 +826,7 @@
       "physics_param": null
     },
     {
-      "uuid": 115,
+      "uuid": 117,
       "name": "SmileOverlay",
       "type": "Part",
       "enabled": true,

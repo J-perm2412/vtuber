@@ -116,10 +116,14 @@ export class PendulumChain {
 export class Live2DPhysicsEngine {
   private readonly chains = new Map<string, PendulumChain>();
   private prevAngleX = 0;
+  private prevAngleY = 0;
   private prevAngleZ = 0;
   private prevBodyX = 0;
   private prevVelX = 0;
+  private prevVelY = 0;
   private prevVelZ = 0;
+  private bounceY = 0;
+  private bounceVelY = 0;
   private initialized = false;
 
   constructor(configs: PhysicsChainConfig[]) {
@@ -130,10 +134,14 @@ export class Live2DPhysicsEngine {
 
   reset(): void {
     this.prevAngleX = 0;
+    this.prevAngleY = 0;
     this.prevAngleZ = 0;
     this.prevBodyX = 0;
     this.prevVelX = 0;
+    this.prevVelY = 0;
     this.prevVelZ = 0;
+    this.bounceY = 0;
+    this.bounceVelY = 0;
     this.initialized = false;
     for (const chain of this.chains.values()) {
       chain.reset();
@@ -141,7 +149,8 @@ export class Live2DPhysicsEngine {
   }
 
   /**
-   * Step all pendulum chains and write follow-through outputs into the Parameter Bus.
+   * Step all pendulum chains and augmented head/hair bounce spring, writing follow-through
+   * outputs into the Parameter Bus.
    */
   step(dt: number, bus: Live2DParameterBus, enabled = true): void {
     if (!enabled) {
@@ -154,40 +163,64 @@ export class Live2DPhysicsEngine {
     }
 
     const angleX = bus.get('ParamAngleX') / 30;
+    const angleY = bus.get('ParamAngleY') / 30;
     const angleZ = bus.get('ParamAngleZ') / 30;
     const bodyX = bus.get('ParamBodyAngleX') / 10;
 
     if (!this.initialized || dt <= 0) {
       this.prevAngleX = angleX;
+      this.prevAngleY = angleY;
       this.prevAngleZ = angleZ;
       this.prevBodyX = bodyX;
       this.prevVelX = 0;
+      this.prevVelY = 0;
       this.prevVelZ = 0;
+      this.bounceY = 0;
+      this.bounceVelY = 0;
       this.initialized = true;
       return;
     }
 
     const safeDt = Math.max(dt, 1 / 240);
     const velX = (angleX - this.prevAngleX) / safeDt;
+    const velY = (angleY - this.prevAngleY) / safeDt;
     const velZ = (angleZ - this.prevAngleZ) / safeDt;
     const velBodyX = (bodyX - this.prevBodyX) / safeDt;
 
-    const accX = clamp((velX - this.prevVelX) / safeDt, -18, 18);
-    const accZ = clamp((velZ - this.prevVelZ) / safeDt, -18, 18);
+    const accX = clamp((velX - this.prevVelX) / safeDt, -20, 20);
+    const accY = clamp((velY - this.prevVelY) / safeDt, -20, 20);
+    const accZ = clamp((velZ - this.prevVelZ) / safeDt, -20, 20);
 
     this.prevAngleX = angleX;
+    this.prevAngleY = angleY;
     this.prevAngleZ = angleZ;
     this.prevBodyX = bodyX;
     this.prevVelX = velX;
+    this.prevVelY = velY;
     this.prevVelZ = velZ;
+
+    // Augmented Head/Hair Bounce: subtle damped vertical spring excited by quick turns & nods
+    const clampedDt = Math.min(dt, 0.05);
+    const bounceDrive = clamp(
+      -velY * 0.95 - accY * 0.05 + Math.abs(velX) * 0.35 + Math.abs(velZ) * 0.28,
+      -6,
+      6,
+    );
+    const bounceAccel = -140 * this.bounceY - 14 * this.bounceVelY + bounceDrive;
+    this.bounceVelY = clamp(this.bounceVelY + bounceAccel * clampedDt, -8, 8);
+    this.bounceY = clamp(this.bounceY + this.bounceVelY * clampedDt, -1, 1);
+    if (Math.abs(this.bounceY) < 1e-4 && Math.abs(this.bounceVelY) < 1e-3 && Math.abs(bounceDrive) < 1e-4) {
+      this.bounceY = 0;
+      this.bounceVelY = 0;
+    }
 
     for (const [paramId, chain] of this.chains.entries()) {
       const cfg = chain.config;
       // Inertial lag opposes sudden head turn/body sway + gentle gravity lean from head roll
       const drive =
-        -(velX * 1.45 + accX * 0.08 + velBodyX * 0.85) * cfg.input_scale_x -
-        (velZ * 1.15 + accZ * 0.06) * cfg.input_scale_z;
-      const gravityLean = -angleZ * cfg.gravity * 0.45 - angleX * cfg.input_scale_x * 0.14;
+        -(velX * 1.65 + accX * 0.10 + velBodyX * 0.95) * cfg.input_scale_x -
+        (velZ * 1.25 + accZ * 0.08) * cfg.input_scale_z;
+      const gravityLean = -angleZ * cfg.gravity * 0.48 - angleX * cfg.input_scale_x * 0.16;
       const output = chain.step(dt, drive, gravityLean);
       bus.set(paramId as keyof Live2DParamSnapshot, output);
     }
@@ -207,9 +240,15 @@ export class Live2DPhysicsEngine {
       return;
     }
     const angleX = bus.get('ParamAngleX');
+    const angleY = bus.get('ParamAngleY');
     const angleZ = bus.get('ParamAngleZ');
     const bodyX = bus.get('ParamBodyAngleX');
-    if (Math.abs(angleX) < 1e-6 && Math.abs(angleZ) < 1e-6 && Math.abs(bodyX) < 1e-6) {
+    if (
+      Math.abs(angleX) < 1e-6 &&
+      Math.abs(angleY) < 1e-6 &&
+      Math.abs(angleZ) < 1e-6 &&
+      Math.abs(bodyX) < 1e-6
+    ) {
       bus.set('ParamHairFront', 0);
       bus.set('ParamHairSideL', 0);
       bus.set('ParamHairSideR', 0);
@@ -220,6 +259,16 @@ export class Live2DPhysicsEngine {
     for (let i = 0; i < 40; i++) {
       this.step(1 / 60, bus, true);
     }
+    this.bounceY = 0;
+    this.bounceVelY = 0;
+  }
+
+  /**
+   * Normalized vertical follow-through bounce in `[-1, 1]` for silky hair/head micro-bounce.
+   * Strictly 0.0 at neutral rest and after deterministic `settle()`.
+   */
+  getHairBounceY(): number {
+    return this.bounceY;
   }
 
   getChain(param: string): PendulumChain | undefined {

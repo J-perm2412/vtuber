@@ -163,9 +163,13 @@ export class WarpDeformer {
  * Keyform 3x3 grid offsets for a single control point `(u, v) in [0, 1]^2`
  * across `(kx, ky) in {-1, 0, +1} x {-1, 0, +1}`.
  *
- * Uses genuine 3D cylindrical / spherical head dome projection so Yaw produces real
- * horizontal perspective foreshortening (far side compresses, near side opens, central
- * features arc across the curved dome) and Pitch produces natural vertical dome curvature.
+ * Implements genuine 3D spherical head dome projection per Live2D Cubism standards:
+ *   - Strong Inner-Face vs Outer-Contour Parallax (~2.2x depth ratio) so eyes, nose,
+ *     and mouth sweep dramatically across the 3D sphere while the jaw/cheek curves
+ *     gracefully into a 3/4 anime profile (~18% far-side foreshortening).
+ *   - Opposite 3D Ear Counter-Motion on Pitch & Yaw: outer ear zones (`|u-0.5| > 0.28`,
+ *     `v in [0.42, 0.70]`) drop DOWN when looking UP (and rise UP when looking DOWN),
+ *     and tuck behind the cheek on Yaw!
  */
 export function evaluateHeadKeyform3x3(
   u: number,
@@ -183,45 +187,64 @@ export function evaluateHeadKeyform3x3(
   const corner = (kx: number, ky: number): Vec2 => {
     if (kx === 0 && ky === 0) return { x: 0, y: 0 };
     const cx = u - 0.5; // [-0.5, +0.5]
-    const cy = v - 0.46; // centered on mid-face (eyes/nose)
+    const cy = v - 0.48; // centered on mid-face (eyes/nose)
 
-    // Smooth dome curvature across horizontal & vertical face axes
-    const domeCos = Math.cos(clamp(cx * 2.35, -1.42, 1.42));
-    const vertProfile = Math.exp(-Math.pow((v - 0.46) / 0.34, 2));
+    // Strong Inner-Face vs Outer-Contour Parallax (~2.2x depth ratio):
+    // Central facial zone (u in [0.30, 0.70], v in [0.32, 0.74]) sits forward on the 3D sphere
+    const horizFaceBell = Math.exp(-Math.pow(cx / 0.24, 2));
+    const vertFaceBell = Math.exp(-Math.pow((v - 0.50) / 0.24, 2));
+    const faceFront = horizFaceBell * vertFaceBell;
+    const depthParallax = 0.46 + 0.56 * faceFront; // 1.02 at center vs 0.46 at outer contour (~2.22x)
 
-    // 1. 3D Cylindrical Yaw Projection (kx in {-1, 0, +1}):
-    // Maps horizontal face strip onto a cylinder rotated by deltaX so the far side
-    // (where kx * cx > 0) compresses naturally while the near side stays full and open.
+    // Outer ear zone mask: |u - 0.5| > 0.28, v in [0.42, 0.70]
+    const earHoriz = smoothstep(0.24, 0.36, Math.abs(cx));
+    const earVert = smoothstep(0.36, 0.44, v) * (1 - smoothstep(0.68, 0.78, v));
+    const earMask = earHoriz * earVert;
+
+    // 1. 3D Spherical Yaw Projection (kx in {-1, 0, +1}):
     let yawDx = 0;
     let yawDy = 0;
     if (kx !== 0) {
-      const alpha = cx * 1.65;
-      const deltaX = kx * 0.34;
-      const cylX = (Math.sin(alpha + deltaX) - Math.sin(alpha)) / Math.sin(0.34);
-      const vertDome = 0.56 + 0.44 * vertProfile;
-      // Add subtle far-side perspective foreshortening while preserving slender V-line chin
-      yawDx = cylX * yawShiftPx * vertDome - kx * (cx * cx) * yawShiftPx * 0.22;
-      yawDy = kx * cx * (cy + 0.08) * yawShiftPx * 0.16;
+      const alpha = cx * 1.90;
+      const deltaX = kx * 0.44;
+      const cylX = (Math.sin(alpha + deltaX) - Math.sin(alpha)) / Math.sin(0.44);
+
+      const farSide = smoothstep(0.06, 0.42, kx * cx);
+      const nearSide = smoothstep(0.06, 0.42, -kx * cx);
+
+      // Far cheek/jaw compresses horizontally (~18% foreshortening), near cheek stays full
+      // Far ear tucks neatly behind the cheek contour
+      const farForeshorten = -kx * farSide * yawShiftPx * 0.24;
+      const nearCurve = kx * nearSide * yawShiftPx * 0.06;
+      const farEarTuck = -kx * farSide * earMask * yawShiftPx * 0.26;
+
+      yawDx = cylX * yawShiftPx * depthParallax + farForeshorten + nearCurve + farEarTuck;
+      yawDy = kx * cx * (cy + 0.06) * yawShiftPx * 0.14;
     }
 
-    // 2. 3D Vertical Dome Curvature on Pitch (ky > 0 = look up, ky < 0 = look down):
-    // Looking up lifts central facial features along a curved arc, gently raises jawline/chin,
-    // and slightly compresses upper forehead/crown; looking down drops eyes/mouth and brings
-    // bangs slightly forward/down.
+    // 2. 3D Spherical Pitch Curvature + Opposite 3D Ear Counter-Motion (ky > 0 = look up):
     let pitchDx = 0;
     let pitchDy = 0;
     if (ky !== 0) {
-      const beta = (v - 0.46) * 1.55;
-      const deltaY = -ky * 0.30;
-      const cylY = (Math.sin(beta + deltaY) - Math.sin(beta)) / Math.sin(0.30);
-      const horizDome = 0.58 + 0.42 * domeCos;
-      pitchDy = cylY * pitchShiftPx * horizDome;
-      pitchDx = ky * cx * (0.46 - v) * pitchShiftPx * 0.20;
+      const beta = (v - 0.48) * 1.65;
+      const deltaY = -ky * 0.34;
+      const cylY = (Math.sin(beta + deltaY) - Math.sin(beta)) / Math.sin(0.34);
+
+      const horizDome = 0.42 + 0.60 * horizFaceBell;
+      const basePitchDy = cylY * pitchShiftPx * horizDome;
+
+      // Opposite 3D ear counter-motion: looking UP (ky > 0) drops ears DOWN (+Y);
+      // looking DOWN (ky < 0) raises ears UP (-Y)!
+      const earCounterDy = ky * earMask * pitchShiftPx * 0.68;
+      pitchDy = basePitchDy * (1 - earMask * 0.88) + earCounterDy;
+
+      // Subtle vertical perspective taper (forehead narrows slightly on look up, jaw softens)
+      pitchDx = ky * cx * (v - 0.48) * pitchShiftPx * 0.22;
     }
 
-    // 3. Corner interaction (diagonal yaw + pitch): keep cheek/chin contour cohesive
-    const diagDx = kx * ky * cy * yawShiftPx * 0.10;
-    const diagDy = -kx * ky * cx * pitchShiftPx * 0.09;
+    // 3. Diagonal corner interaction (yaw + pitch): keep 3/4 cheek/chin silhouette cohesive
+    const diagDx = kx * ky * cy * yawShiftPx * 0.12;
+    const diagDy = -kx * ky * cx * pitchShiftPx * 0.10;
 
     return {
       x: yawDx + pitchDx + diagDx,
@@ -255,11 +278,14 @@ export function evaluateHeadKeyform3x3(
  * Full Hierarchical Live2D Deformer Tree.
  *
  * Evaluates all deformers in canonical parent-to-child order:
- *   BodyRotation -> BodyWarp -> NeckRotation -> HeadRoll -> HeadXYWarp (6x6 dome lattice)
+ *   BodyRotation -> BodyWarp (6x6 3D arc shoulder twist) -> NeckRotation (shear + stretch + 35% Z)
+ *     -> HeadRoll -> HeadXYWarp (8x8 3D spherical dome lattice + 3D neck lever arm)
  *
  * Includes:
  *   - Crown-locked `BackHair` (100% locked to HeadXYWarp+HeadRoll+NeckRotation for y <= chin.y,
  *     smoothly blending over neck-to-shoulder into BodyWarp + 2.5D counter-parallax).
+ *   - Expressive dedicated `Neck` (`NeckRotation` with horizontal shear & vertical pitch stretch,
+ *     strictly pinned 0% at collar base `v = 1`).
  *   - Seamless Live2D Neck-to-Head Glue on `BodyTorso` near `neck_pivot`.
  */
 export class Live2DDeformerTree {
@@ -279,20 +305,21 @@ export class Live2DDeformerTree {
     this.config = config;
     this.chinY = landmarks?.chin?.y ?? (config.neck_rotation.pivot.y - 27);
     this.bodyRotation = new RotationDeformer('BodyRotation', config.body_rotation.pivot);
+    // Dense >=6x6 BodyWarp lattice for silky 3D arc shoulder twist
     this.bodyWarp = new WarpDeformer(
       'BodyWarp',
       config.body_warp.bounds,
-      Math.max(4, config.body_warp.cols),
-      Math.max(4, config.body_warp.rows),
+      Math.max(6, config.body_warp.cols),
+      Math.max(6, config.body_warp.rows),
     );
     this.neckRotation = new RotationDeformer('NeckRotation', config.neck_rotation.pivot);
     this.headRoll = new RotationDeformer('HeadRoll', config.neck_rotation.pivot);
-    // 6x6 HeadXYWarp lattice for ultra-smooth 3D cylindrical dome curvature
+    // Dense >=8x8 HeadXYWarp lattice for true 3D spherical dome curvature + opposite ear motion
     this.headXYWarp = new WarpDeformer(
       'HeadXYWarp',
       config.head_xy_warp.bounds,
-      Math.max(6, config.head_xy_warp.cols),
-      Math.max(6, config.head_xy_warp.rows),
+      Math.max(8, config.head_xy_warp.cols),
+      Math.max(8, config.head_xy_warp.rows),
     );
   }
 
@@ -304,9 +331,9 @@ export class Live2DDeformerTree {
    * Update all deformer control lattices and rotation angles from the Parameter Bus.
    */
   update(params: Live2DParamSnapshot): void {
-    const yawMax = this.config.head_xy_warp.yaw_max_deg || 18;
-    const pitchMax = this.config.head_xy_warp.pitch_max_deg || 12;
-    const rollMax = this.config.head_xy_warp.roll_max_deg || 15;
+    const yawMax = this.config.head_xy_warp.yaw_max_deg || 26;
+    const pitchMax = this.config.head_xy_warp.pitch_max_deg || 20;
+    const rollMax = this.config.head_xy_warp.roll_max_deg || 18;
 
     const clampedYaw = clamp(params.ParamAngleX, -yawMax, yawMax);
     const clampedPitch = clamp(params.ParamAngleY, -pitchMax, pitchMax);
@@ -342,43 +369,60 @@ export class Live2DDeformerTree {
 
     // 1. BodyRotation
     const bodyRotDeg = clamp(
-      bodyAngleZ * 0.45,
+      bodyAngleZ * 0.50,
       -this.config.body_rotation.max_angle_deg,
       this.config.body_rotation.max_angle_deg,
     );
     this.bodyRotation.setAngleDeg(bodyRotDeg);
 
-    // 2. BodyWarp (4x4 grid: breathing chest rise + subtle body XYZ sway; bottom anchored)
+    // 2. BodyWarp (>=6x6 grid: true 3D arc shoulder twist + breathing + body XYZ; bottom grounded)
     this.bodyWarp.reset();
     const bCols = this.bodyWarp.cols;
     const bRows = this.bodyWarp.rows;
     const bw = this.bodyWarp.bounds.width;
     const bh = this.bodyWarp.bounds.height;
+    const bxNorm = bodyAngleX / 10;
+    const byNorm = bodyAngleY / 10;
+
     for (let iy = 0; iy <= bRows; iy++) {
       const v = iy / bRows;
-      // Pin lower hem (v=1) so character stays grounded; upper torso moves gently
-      const upperWeight = Math.pow(1 - v, 1.35);
+      // Pin lower hem (v=1) strictly to 0 so character stays grounded
+      const hemPin = 1 - smoothstep(0.84, 1.0, v);
+      const upperWeight = Math.pow(1 - v, 1.35) * hemPin;
+      // Shoulder/upper-torso 3D arc bell peaks around v ~ 0.34
+      const shoulderBell = Math.exp(-Math.pow((v - 0.34) / 0.24, 2)) * hemPin;
       // Chest breathing expansion peaks around v ~ 0.45
-      const chestBell = Math.exp(-Math.pow((v - 0.45) / 0.24, 2));
+      const chestBell = Math.exp(-Math.pow((v - 0.45) / 0.24, 2)) * hemPin;
+
       for (let ix = 0; ix <= bCols; ix++) {
         const u = ix / bCols;
         const cx = u - 0.5;
-        const dx =
-          (bodyAngleX / 10) * bw * 0.012 * upperWeight +
-          cx * breath * bw * 0.008 * chestBell;
-        const dy =
-          -(bodyAngleY / 10) * bh * 0.006 * upperWeight -
-          breath * bh * 0.0055 * upperWeight;
+        const domeX = 0.65 + 0.35 * Math.cos(clamp(cx * 2.2, -1.4, 1.4));
+
+        // 3D arc horizontal torso shift + far-shoulder cylindrical compression
+        const arcShiftX = bxNorm * bw * 0.024 * upperWeight * domeX;
+        const farShoulderCompressX = -bxNorm * (cx * cx) * bw * 0.032 * shoulderBell;
+        const breathX = cx * breath * bw * 0.010 * chestBell;
+
+        // 3D shoulder twist vertical arc:
+        // On BodyAngleX > 0 (turning right): right/far shoulder (cx > 0) drops (+Y),
+        // left/near shoulder (cx < 0) comes forward & rises (-Y)
+        const shoulderTwistY = bxNorm * cx * bh * 0.016 * shoulderBell;
+        const pitchY = -byNorm * bh * 0.011 * upperWeight * domeX;
+        const breathY = -breath * bh * 0.0065 * upperWeight;
+
+        const dx = arcShiftX + farShoulderCompressX + breathX;
+        const dy = shoulderTwistY + pitchY + breathY;
         this.bodyWarp.setControlOffset(ix, iy, dx, dy);
       }
     }
 
-    // 3. NeckRotation (30% of head Z) + HeadRoll (remaining 70% of head Z)
-    const neckRatio = this.config.neck_rotation.head_z_ratio ?? 0.30;
+    // 3. NeckRotation (35% of head Z) + HeadRoll (remaining 65% of head Z)
+    const neckRatio = this.config.neck_rotation.head_z_ratio ?? 0.35;
     this.neckRotation.setAngleDeg(clampedRoll * neckRatio);
     this.headRoll.setAngleDeg(clampedRoll * (1 - neckRatio));
 
-    // 4. HeadXYWarp (6x6 shared warp grid synthesized from 3x3 keyform dome corners)
+    // 4. HeadXYWarp (8x8 shared warp grid synthesized from 3D spherical keyform dome)
     this.headXYWarp.reset();
     const hCols = this.headXYWarp.cols;
     const hRows = this.headXYWarp.rows;
@@ -395,7 +439,15 @@ export class Live2DDeformerTree {
   }
 
   private applyHeadChain(x: number, y: number, headWarpInfluence: number): Vec2 {
+    const yawPx = this.config.head_xy_warp.yaw_shift_px;
+    const pitchPx = this.config.head_xy_warp.pitch_shift_px;
+
     let p = this.headXYWarp.transformPoint(x, y, headWarpInfluence);
+    // Realistic 3D neck lever-arm sweep so the chin glides smoothly across the neck cylinder
+    p = {
+      x: p.x + this.lastNx * yawPx * 0.14,
+      y: p.y - this.lastNy * pitchPx * 0.10 + Math.abs(this.lastNx) * 2.5,
+    };
     p = this.headRoll.transformPoint(p.x, p.y);
     p = this.neckRotation.transformPoint(p.x, p.y);
     p = this.bodyWarp.transformPoint(p.x, p.y);
@@ -415,14 +467,16 @@ export class Live2DDeformerTree {
    *        blending over `chinY .. chinY + 180` into `BodyWarp` + opposite 2.5D counter-parallax.
    *      * `depthZ >= -0.1` (`BodyTorso`): `BodyWarp -> BodyRotation` with seamless 0..45%
    *        neck-to-head glue around `neck_pivot`.
-   *  - `NeckRotation`: BodyRotation -> BodyWarp -> NeckRotation
-   *  - `HeadXYWarp`: BodyRotation -> BodyWarp -> NeckRotation -> HeadRoll -> HeadXYWarp
+   *  - `NeckRotation`: Horizontal neck shear (~28% Yaw) + vertical Pitch stretch (+6% up / -4% down),
+   *    pinned 0% at collar base (`localV = 1`), then `NeckRotation -> BodyWarp -> BodyRotation`.
+   *  - `HeadXYWarp`: `HeadXYWarp -> 3D Neck Lever Arm -> HeadRoll -> NeckRotation -> BodyWarp -> BodyRotation`.
    */
   transformVertex(
     x: number,
     y: number,
     parent: 'Root' | 'BodyRotation' | 'BodyWarp' | 'NeckRotation' | 'HeadXYWarp',
     depthZ = 0,
+    localV?: number,
   ): Vec2 {
     if (this.isNeutralState || parent === 'Root') {
       return { x, y };
@@ -436,7 +490,23 @@ export class Live2DDeformerTree {
     }
 
     if (parent === 'NeckRotation') {
-      let p = this.neckRotation.transformPoint(x, y);
+      // Expressive dedicated Neck articulation:
+      //  - Pinned 0% at collar base (localV = 1), full articulation at upper neck (localV = 0)
+      //  - Horizontal shear (~28% of Yaw) + vertical Pitch stretch (+6% up, -4% down)
+      const topW =
+        localV !== undefined
+          ? Math.pow(1 - clamp(localV, 0, 1), 1.15)
+          : 1 - smoothstep(this.chinY - 40, this.config.neck_rotation.pivot.y + 55, y);
+
+      const yawPx = this.config.head_xy_warp.yaw_shift_px;
+      const neckLen = Math.max(100, Math.abs(this.config.neck_rotation.pivot.y - this.chinY) + 95);
+      const shearX = this.lastNx * yawPx * 0.28 * topW;
+      const stretchY =
+        this.lastNy >= 0
+          ? -this.lastNy * neckLen * 0.06 * topW // +6% stretch upward (-Y) on Pitch Up
+          : -this.lastNy * neckLen * 0.04 * topW; // -4% tuck downward (+Y) on Pitch Down
+
+      let p = this.neckRotation.transformPoint(x + shearX, y + stretchY);
       p = this.bodyWarp.transformPoint(p.x, p.y);
       p = this.bodyRotation.transformPoint(p.x, p.y);
       return p;
@@ -452,11 +522,11 @@ export class Live2DDeformerTree {
           return this.applyHeadChain(x, y, 1.0);
         }
 
-        // Lower hanging hair behind shoulders: BodyWarp + opposite 2.5D counter-parallax
+        // Lower hanging hair behind shoulders: BodyWarp + expressive opposite 2.5D counter-parallax
         const yawPx = this.config.head_xy_warp.yaw_shift_px;
         const pitchPx = this.config.head_xy_warp.pitch_shift_px;
-        const bx = x + this.lastNx * yawPx * depthZ * 0.72;
-        const by = y - this.lastNy * pitchPx * depthZ * 0.55;
+        const bx = x + this.lastNx * yawPx * depthZ * 0.88;
+        const by = y - this.lastNy * pitchPx * depthZ * 0.62;
         let pBody = this.bodyWarp.transformPoint(bx, by);
         pBody = this.bodyRotation.transformPoint(pBody.x, pBody.y);
 

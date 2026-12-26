@@ -86,25 +86,61 @@ def _run_onnx_sr_rgb(rgb: np.ndarray, model_path: Path, model_scale: int, tile: 
     return np.clip(np.round(out * 255.0), 0, 255).astype(np.uint8)
 
 
+def _upscale_alpha_smooth(alpha: np.ndarray, target_width: int, target_height: int) -> np.ndarray:
+    """Upscale an alpha channel with non-ringing INTER_CUBIC + subtle SDF anti-aliasing.
+
+    Eliminates Lanczos negative-lobe ringing and pixel stair-stepping on curved anime
+    silhouettes (sleeves, blazer, hair strands) while preserving thin hair tips.
+    """
+    alpha_f = alpha.astype(np.float32) / 255.0
+    up_cubic = np.clip(
+        cv2.resize(alpha_f, (target_width, target_height), interpolation=cv2.INTER_CUBIC),
+        0.0,
+        1.0,
+    )
+
+    # Signed distance field smoothing on the silhouette contour to remove 3x staircase jaggies
+    alpha_bin = (up_cubic >= 0.5).astype(np.uint8)
+    if np.any(alpha_bin) and not np.all(alpha_bin):
+        dist_in = cv2.distanceTransform(alpha_bin, cv2.DIST_L2, 5)
+        dist_out = cv2.distanceTransform((1 - alpha_bin).astype(np.uint8), cv2.DIST_L2, 5)
+        sdf = dist_in - dist_out
+        sdf_smooth = cv2.GaussianBlur(sdf, (0, 0), sigmaX=0.75)
+        sdf_alpha = np.clip(0.5 + sdf_smooth / 1.35, 0.0, 1.0)
+
+        # Blend SDF strictly along the silhouette contour band while preserving thin wisps
+        contour_band = ((up_cubic > 0.01) & (up_cubic < 0.99)) | (np.abs(sdf_smooth) < 1.8)
+        blended = np.where(contour_band, 0.48 * up_cubic + 0.52 * sdf_alpha, up_cubic)
+    else:
+        blended = up_cubic
+
+    # Subtle edge anti-aliasing strictly on the semi-transparent edge band (0.02 < a < 0.98)
+    edge_smoothed = cv2.GaussianBlur(blended, (0, 0), sigmaX=0.55)
+    edge_band = (blended > 0.02) & (blended < 0.98)
+    out_alpha = np.where(edge_band, edge_smoothed, blended)
+    return np.clip(out_alpha, 0.0, 1.0)
+
+
 def upscale_rgba_clean(
     rgba: np.ndarray,
     target_width: int,
     target_height: int,
     weights_dir: Path = WEIGHTS_DIR,
 ) -> Tuple[np.ndarray, str]:
-    """Upscale an RGBA image cleanly while preserving thin anime lineart.
+    """Upscale an RGBA image cleanly while preserving thin anime lineart and silky-smooth edges.
 
     Returns `(upscaled_rgba, method_used)`.
     - If `target_width == w` and `target_height == h`, returns a lossless copy.
     - Uses ONNX anime super-resolution if `onnxruntime` and cached weights exist.
-    - Otherwise logs an explicit warning and performs a **single-pass** Lanczos4
-      upscale with ultra-gentle edge-preserving sharpening (zero bilateral smoothing).
+    - Otherwise logs an explicit warning and performs a **single-pass** Lanczos4 RGB
+      upscale paired with non-ringing INTER_CUBIC + SDF anti-aliased alpha.
     """
     h, w = rgba.shape[:2]
     if w == target_width and h == target_height:
         return rgba.copy(), "native_lossless"
 
-    rgb = rgba[..., :3]
+    bled_src = bleed_alpha_edges(rgba, iterations=3)
+    rgb = bled_src[..., :3]
     alpha = rgba[..., 3]
 
     # Try real ONNX Anime SR first
@@ -122,7 +158,8 @@ def upscale_rgba_clean(
         sr_rgb = _run_onnx_sr_rgb(rgb, model_path, model_scale)
         if sr_rgb.shape[1] != target_width or sr_rgb.shape[0] != target_height:
             sr_rgb = cv2.resize(sr_rgb, (target_width, target_height), interpolation=cv2.INTER_AREA)
-        sr_alpha = cv2.resize(alpha, (target_width, target_height), interpolation=cv2.INTER_LANCZOS4)
+        sr_alpha_f = _upscale_alpha_smooth(alpha, target_width, target_height)
+        sr_alpha = np.clip(np.round(sr_alpha_f * 255.0), 0, 255).astype(np.uint8)
         return np.dstack([sr_rgb, sr_alpha]), f"onnx:{model_path.name}"
 
     reason = (
@@ -132,32 +169,21 @@ def upscale_rgba_clean(
     )
     logger.warning(
         "ONNX Anime Super-Resolution unavailable (%s). "
-        "Falling back to single-pass edge-preserving Lanczos4 upscale (no bilateral smudging).",
+        "Falling back to single-pass edge-preserving upscale with SDF anti-aliased alpha.",
         reason,
     )
 
-    # Single-pass high-precision Lanczos4 resize on premultiplied RGB to avoid dark/light halo bleeding
-    alpha_f = alpha.astype(np.float32) / 255.0
-    premul = rgb.astype(np.float32) * alpha_f[..., None]
-    up_premul = cv2.resize(premul, (target_width, target_height), interpolation=cv2.INTER_LANCZOS4)
-    up_alpha_f = np.clip(
-        cv2.resize(alpha_f, (target_width, target_height), interpolation=cv2.INTER_LANCZOS4),
-        0.0,
-        1.0,
-    )
+    # Single-pass Lanczos4 on color-bled RGB prevents dark/white silhouette halo bleeding
+    up_rgb = cv2.resize(rgb.astype(np.float32), (target_width, target_height), interpolation=cv2.INTER_LANCZOS4)
+    up_rgb = np.clip(up_rgb, 0.0, 255.0)
+    up_alpha_f = _upscale_alpha_smooth(alpha, target_width, target_height)
 
-    safe_a = np.where(up_alpha_f > 1e-3, up_alpha_f, 1.0)
-    up_rgb = np.where(
-        up_alpha_f[..., None] > 1e-3,
-        np.clip(up_premul / safe_a[..., None], 0.0, 255.0),
-        0.0,
-    )
-
-    # Gentle unsharp mask strictly on opaque interior to restore crisp anime lineart without ringing
+    # Crisp interior unsharp mask ONLY where alpha > 0.98 and strictly away from alpha silhouettes
+    opaque_core = (up_alpha_f > 0.98).astype(np.uint8)
+    interior_safe = cv2.erode(opaque_core, cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (3, 3))) > 0
     blurred = cv2.GaussianBlur(up_rgb, (0, 0), sigmaX=0.85)
-    sharpened = np.clip(up_rgb + 0.18 * (up_rgb - blurred), 0.0, 255.0)
-    interior = (up_alpha_f > 0.92)[..., None]
-    final_rgb = np.where(interior, sharpened, up_rgb)
+    sharpened = np.clip(up_rgb + 0.16 * (up_rgb - blurred), 0.0, 255.0)
+    final_rgb = np.where(interior_safe[..., None], sharpened, up_rgb)
 
     out_rgba = np.dstack([
         np.clip(np.round(final_rgb), 0, 255).astype(np.uint8),
@@ -317,7 +343,7 @@ def load_and_prepare_source(
 
     target_w, target_h, factor = compute_target_size(raw_w, raw_h, min_height=min_height)
     upscaled, method = upscale_rgba_clean(matted, target_w, target_h, weights_dir=weights_dir)
-    upscaled = bleed_alpha_edges(upscaled, iterations=2)
+    upscaled = bleed_alpha_edges(upscaled, iterations=3)
 
     meta = {
         "source_path": str(image_path),
